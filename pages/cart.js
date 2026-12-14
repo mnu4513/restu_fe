@@ -1,257 +1,263 @@
-import { useContext, useState, useEffect } from "react";
-import { CartContext } from "@/context/CartContext";
-import { AuthContext } from "@/context/AuthContext";
-import api from "@/utils/axios";
-import toast from "react-hot-toast";
+import { useEffect, useState } from "react";
+import Head from "next/head";
+import Link from "next/link";
 import { useRouter } from "next/router";
-import CartItem from "@/components/CartItem";
+import toast from "react-hot-toast";
+import { Banknote, CreditCard, MapPin, Plus, ShoppingBag, Check, Trash2, Lock } from "lucide-react";
+import { Button, Img, QtyStepper, Modal, Empty, Skeleton } from "@/components/ui";
+import AddressForm from "@/components/shop/AddressForm";
+import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
+import { useMeta } from "@/context/MetaContext";
+import api from "@/lib/api";
+import { loadRazorpay } from "@/lib/razorpay";
+import { addressText, cx, errorMessage, money } from "@/lib/format";
+import { APP_NAME } from "@/lib/config";
 
-export default function Cart() {
-  const { cart, updateQty, removeFromCart, clearCart } = useContext(CartContext);
-  const { user, loading } = useContext(AuthContext);
+function Step({ n, title, children, aside }) {
+  return (
+    <section className="card p-6 sm:p-8">
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full border border-brass font-display text-lg text-brass">{n}</span>
+          <h2 className="text-3xl">{title}</h2>
+        </div>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Choice({ selected, onClick, children, className }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cx("relative w-full rounded-2xl border p-5 text-left transition", selected ? "border-ink bg-sunken/60 ring-1 ring-ink" : "border-line hover:border-ink/30", className)}
+    >
+      {selected && (
+        <span className="absolute right-4 top-4 flex h-5 w-5 items-center justify-center rounded-full bg-ink text-bg">
+          <Check className="h-3 w-3" strokeWidth={3} />
+        </span>
+      )}
+      {children}
+    </button>
+  );
+}
+
+export default function Checkout() {
   const router = useRouter();
+  const { user, ready } = useAuth();
+  const { items, setQty, remove, clear, totals, loaded } = useCart();
+  const { pricing } = useMeta();
+  const [addresses, setAddresses] = useState(null);
+  const [addressId, setAddressId] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [method, setMethod] = useState("online");
+  const [note, setNote] = useState("");
+  const [quote, setQuote] = useState(null);
+  const [placing, setPlacing] = useState(false);
 
-  const [addresses, setAddresses] = useState([]);
-  const [selectedAddress, setSelectedAddress] = useState("");
-  const [newAddress, setNewAddress] = useState({
-    label: "",
-    addressLine: "",
-    city: "",
-    state: "",
-    pincode: "",
-  });
-  const [addingNew, setAddingNew] = useState(false);
-
-  const API = process.env.NEXT_PUBLIC_API_URL;
+  const isCustomer = user?.role === "user";
+  const payload = items.map((i) => ({ menuItem: i._id, quantity: i.quantity }));
+  const cartKey = items.map((i) => `${i._id}:${i.quantity}`).join(",");
 
   useEffect(() => {
-    if (loading) return;
+    if (!isCustomer) return;
+    api.get("/api/addresses").then(({ data }) => {
+      setAddresses(data);
+      setAddressId((cur) => cur || data.find((a) => a.isDefault)?._id || data[0]?._id || "");
+    }).catch(() => setAddresses([]));
+  }, [isCustomer]);
 
-    if (!user) {
-      toast.error("Please login first");
-      router.replace("/login");
-      return;
-    }
+  // Ask the server for authoritative prices whenever the bag changes.
+  useEffect(() => {
+    if (!items.length) return setQuote(null);
+    const t = setTimeout(() => {
+      api.post("/api/order/quote", { items: payload }).then(({ data }) => setQuote({ ...data, error: null })).catch((err) => setQuote({ error: errorMessage(err) }));
+    }, 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartKey]);
 
-    if (user.role === "admin") {
-      toast.error("Admin can't place order");
-      router.replace("/admin");
-    }
+  const bill = quote && !quote.error ? quote : { subtotal: totals.subtotal, deliveryFee: totals.deliveryFee, tax: totals.tax, totalPrice: totals.total };
 
-    api
-      .get(`${API}/api/addresses`, {
-        headers: { Authorization: `Bearer ${user.token}` },
-      })
-      .then((res) => {
-        setAddresses(res.data || []);
-        const def = res.data?.find((a) => a.isDefault);
-        if (def) setSelectedAddress(def._id);
-      })
-      .catch(() => toast.error("Failed to load addresses"));
-  }, [user, loading]);
-
-  const total = Number(
-    cart
-      .reduce(
-        (sum, i) =>
-          sum +
-          (i.price - (i.price * (i.discount || 0)) / 100) *
-            (i.quantity || 1),
-        0
-      )
-      .toFixed(2)
-  );
-
-  const saveNewAddress = async () => {
-    try {
-      const { data } = await api.post(
-        `${API}/api/addresses`,
-        newAddress,
-        { headers: { Authorization: `Bearer ${user.token}` } }
-      );
-
-      toast.success("Address added");
-      setAddresses([...addresses, data]);
-      setSelectedAddress(data._id);
-      setNewAddress({
-        label: "",
-        addressLine: "",
-        city: "",
-        state: "",
-        pincode: "",
-      });
-      setAddingNew(false);
-    } catch {
-      toast.error("Failed to save address");
-    }
+  const finish = (order) => {
+    clear();
+    router.replace(`/orders/${order._id}?placed=1`);
   };
 
-  const checkout = async () => {
-    if (!selectedAddress) return toast.error("Select address first");
-
-    try {
-      const { data: orderData } = await api.post(
-        `${API}/api/payment/create-order`,
-        { amount: total * 100 },
-        { headers: { Authorization: `Bearer ${user.token}` } }
-      );
-
-      const options = {
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
-        amount: orderData.amount,
-        currency: "INR",
-        name: "MyRestaurant",
-        order_id: orderData.id,
-        handler: async function (response) {
+  const payOnline = async () => {
+    const ok = await loadRazorpay();
+    if (!ok) throw new Error("Couldn't load the payment window. Check your connection");
+    const { data: rp } = await api.post("/api/payment/create-order", { items: payload });
+    await new Promise((resolve, reject) => {
+      const checkout = new window.Razorpay({
+        key: rp.key,
+        amount: rp.amount,
+        currency: rp.currency,
+        name: rp.name || APP_NAME,
+        description: `${totals.count} item${totals.count > 1 ? "s" : ""}`,
+        order_id: rp.id,
+        prefill: { name: user.name, email: user.email, contact: String(user.number || "") },
+        theme: { color: "#1f1b16" },
+        modal: { ondismiss: () => reject(Object.assign(new Error("Payment cancelled"), { quiet: true })) },
+        handler: async (response) => {
           try {
-            await api.post(
-              `${API}/api/payment/verify`,
-              {
-                ...response,
-                items: cart,
-                addressId: selectedAddress,
-              },
-              { headers: { Authorization: `Bearer ${user.token}` } }
-            );
-
-            toast.success("Order placed 🎉");
-            clearCart();
-            router.push("/orders");
-          } catch {
-            toast.error("Payment verification failed");
+            const { data } = await api.post("/api/payment/verify", { ...response, items: payload, addressId, note });
+            resolve();
+            finish(data.order);
+          } catch (err) {
+            reject(new Error(errorMessage(err, "Payment received but we couldn't confirm the order. Please contact us")));
           }
         },
-        prefill: { name: user.name, email: user.email },
-        theme: { color: "#10b981" },
-      };
+      });
+      checkout.on("payment.failed", (r) => reject(new Error(r?.error?.description || "Payment failed")));
+      checkout.open();
+    });
+  };
 
-      new window.Razorpay(options).open();
-    } catch {
-      toast.error("Payment init failed");
+  const placeOrder = async () => {
+    if (!addressId) return toast.error("Please choose a delivery address");
+    setPlacing(true);
+    try {
+      if (method === "cod") {
+        const { data } = await api.post("/api/order", { items: payload, addressId, note });
+        finish(data.order);
+      } else {
+        await payOnline();
+      }
+    } catch (err) {
+      if (!err.quiet) toast.error(err.response ? errorMessage(err) : err.message);
+    } finally {
+      setPlacing(false);
     }
   };
 
-  return (
-    <main className="min-h-screen bg-white dark:bg-[#0b0f19] relative overflow-hidden">
-      
-      {/* background glow */}
-      <div className="pointer-events-none absolute inset-0">
-        <div className="absolute top-[-120px] left-[-120px] w-80 h-80 bg-orange-500/10 blur-3xl rounded-full" />
-        <div className="absolute bottom-[-120px] right-[-120px] w-80 h-80 bg-green-500/10 blur-3xl rounded-full" />
+  if (!loaded || !ready) return <div className="container-x py-16"><Skeleton className="h-96" /></div>;
+
+  if (!items.length) {
+    return (
+      <div className="container-x py-20">
+        <Empty icon={ShoppingBag} title="Your bag is empty" action={<div className="flex gap-3"><Button href="/food">Browse the menu</Button><Button href="/store" variant="outline">Visit the pantry</Button></div>}>
+          Add a few things you love and come back to check out.
+        </Empty>
       </div>
+    );
+  }
 
-      <div className="relative z-10 max-w-6xl mx-auto px-4 py-12">
+  return (
+    <>
+      <Head><title>{`Checkout · ${APP_NAME}`}</title></Head>
+      <div className="container-x py-10 md:py-14">
+        <p className="eyebrow mb-3">Checkout</p>
+        <h1 className="mb-10 text-5xl sm:text-6xl">Almost there.</h1>
 
-        {/* HEADER */}
-        <h2 className="text-3xl md:text-4xl font-black text-gray-900 dark:text-white mb-8">
-          🛒 Checkout
-        </h2>
-
-        <div className="grid lg:grid-cols-3 gap-8">
-
-          {/* LEFT: CART ITEMS */}
-          <div className="lg:col-span-2 space-y-4">
-            {cart.length === 0 ? (
-              <div className="text-center py-20 text-gray-500 dark:text-gray-400">
-                Your cart is empty 🛒
-              </div>
+        <div className="grid items-start gap-8 lg:grid-cols-[1fr_420px]">
+          <div className="space-y-6">
+            {!user ? (
+              <section className="card flex flex-col items-start gap-4 p-8 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-3xl">Sign in to continue</h2>
+                  <p className="mt-1 text-sm text-muted">Your bag will be waiting for you.</p>
+                </div>
+                <div className="flex gap-3">
+                  <Button href="/login?next=/cart">Sign in</Button>
+                  <Button href="/register?next=/cart" variant="outline">Create account</Button>
+                </div>
+              </section>
+            ) : !isCustomer ? (
+              <section className="card p-8 text-sm text-muted">You&apos;re signed in as {user.role === "admin" ? "an admin" : "a rider"}. Please use a customer account to place orders.</section>
             ) : (
-              cart.map((item) => (
-                <CartItem key={item._id} item={item} />
-              ))
+              <>
+                <Step n={1} title="Delivery address" aside={addresses?.length > 0 && <Button size="sm" variant="ghost" onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> New</Button>}>
+                  {addresses === null ? (
+                    <div className="grid gap-3 sm:grid-cols-2"><Skeleton className="h-28" /><Skeleton className="h-28" /></div>
+                  ) : addresses.length === 0 ? (
+                    <AddressForm submitLabel="Save and deliver here" onSaved={(a) => { setAddresses([a]); setAddressId(a._id); }} />
+                  ) : (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {addresses.map((a) => (
+                        <Choice key={a._id} selected={addressId === a._id} onClick={() => setAddressId(a._id)}>
+                          <p className="flex items-center gap-2 text-sm font-semibold"><MapPin className="h-4 w-4 text-brass" /> {a.label}{a.isDefault && <span className="text-xs font-normal text-muted">· Default</span>}</p>
+                          <p className="mt-2 pr-6 text-[13px] leading-relaxed text-muted">{addressText(a)}</p>
+                        </Choice>
+                      ))}
+                    </div>
+                  )}
+                </Step>
+
+                <Step n={2} title="Payment">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Choice selected={method === "online"} onClick={() => setMethod("online")}>
+                      <CreditCard className="h-6 w-6 text-brass" strokeWidth={1.5} />
+                      <p className="mt-3 font-semibold">Pay online</p>
+                      <p className="mt-1 text-[13px] text-muted">UPI, cards, net banking and wallets via Razorpay</p>
+                    </Choice>
+                    <Choice selected={method === "cod"} onClick={() => setMethod("cod")}>
+                      <Banknote className="h-6 w-6 text-brass" strokeWidth={1.5} />
+                      <p className="mt-3 font-semibold">Cash on delivery</p>
+                      <p className="mt-1 text-[13px] text-muted">Pay the rider in cash or UPI at your door</p>
+                    </Choice>
+                  </div>
+                </Step>
+
+                <Step n={3} title="A note for the kitchen">
+                  <textarea value={note} onChange={(e) => setNote(e.target.value.slice(0, 300))} rows={3} className="field resize-none" placeholder="Less spicy, no onions, ring the bell twice…" />
+                  <p className="mt-1.5 text-right text-xs text-muted">{note.length}/300</p>
+                </Step>
+              </>
             )}
           </div>
 
-          {/* RIGHT: SUMMARY */}
-          <div className="space-y-6">
-
-            {/* ADDRESS BOX */}
-            <div className="p-5 rounded-3xl border border-gray-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.03] backdrop-blur-xl">
-              <h3 className="font-bold text-gray-900 dark:text-white mb-3">
-                📍 Delivery Address
-              </h3>
-
-              {addresses.length > 0 && (
-                <select
-                  className="w-full p-3 rounded-2xl border dark:border-white/10 bg-white dark:bg-white/[0.02]"
-                  value={selectedAddress}
-                  onChange={(e) => setSelectedAddress(e.target.value)}
-                >
-                  <option value="">Select address</option>
-                  {addresses.map((a) => (
-                    <option key={a._id} value={a._id}>
-                      {a.label} - {a.city}
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              {!addingNew ? (
-                <button
-                  onClick={() => setAddingNew(true)}
-                  className="mt-3 w-full py-2 rounded-2xl bg-blue-500 text-white"
-                >
-                  + Add New Address
-                </button>
-              ) : (
-                <div className="mt-3 space-y-2">
-                  {["label", "addressLine", "city", "state", "pincode"].map(
-                    (field) => (
-                      <input
-                        key={field}
-                        placeholder={field}
-                        value={newAddress[field]}
-                        onChange={(e) =>
-                          setNewAddress({
-                            ...newAddress,
-                            [field]: e.target.value,
-                          })
-                        }
-                        className="w-full p-2 rounded-xl border dark:border-white/10"
-                      />
-                    )
-                  )}
-
-                  <div className="flex gap-2">
-                    <button
-                      onClick={saveNewAddress}
-                      className="flex-1 bg-green-600 text-white py-2 rounded-xl"
-                    >
-                      Save
-                    </button>
-                    <button
-                      onClick={() => setAddingNew(false)}
-                      className="flex-1 bg-gray-400 text-white py-2 rounded-xl"
-                    >
-                      Cancel
-                    </button>
+          <aside className="card sticky top-24 overflow-hidden">
+            <div className="border-b border-line px-6 py-5">
+              <h2 className="text-3xl">Your order</h2>
+            </div>
+            <ul className="max-h-[340px] divide-y divide-line overflow-y-auto">
+              {items.map((i) => (
+                <li key={i._id} className="flex gap-3 px-6 py-4">
+                  <Img src={i.thumbnail} alt="" className="h-16 w-16 shrink-0 rounded-xl" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex justify-between gap-2">
+                      <Link href={`/item/${i._id}`} className="truncate text-sm font-semibold hover:text-brass">{i.name}</Link>
+                      <span className="text-sm tabular-nums">{money(i.finalPrice * i.quantity)}</span>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between">
+                      <QtyStepper size="sm" value={i.quantity} onChange={(q) => setQty(i._id, q)} />
+                      <button onClick={() => remove(i._id)} className="text-muted hover:text-danger" aria-label="Remove"><Trash2 className="h-4 w-4" /></button>
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
-
-            {/* BILL */}
-            <div className="p-6 rounded-3xl border border-gray-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.03] backdrop-blur-xl">
-              <h3 className="text-lg font-bold text-gray-900 dark:text-white">
-                Bill Summary
-              </h3>
-
-              <div className="flex justify-between mt-4 text-gray-600 dark:text-gray-300">
-                <span>Total</span>
-                <span className="font-bold text-green-600">₹{total}</span>
+                </li>
+              ))}
+            </ul>
+            <dl className="space-y-2.5 border-t border-line px-6 py-5 text-sm">
+              <div className="flex justify-between"><dt className="text-muted">Subtotal</dt><dd className="tabular-nums">{money(bill.subtotal)}</dd></div>
+              {totals.savings > 0 && <div className="flex justify-between text-ok"><dt>You save</dt><dd className="tabular-nums">−{money(totals.savings)}</dd></div>}
+              <div className="flex justify-between"><dt className="text-muted">Delivery</dt><dd className="tabular-nums">{bill.deliveryFee ? money(bill.deliveryFee) : <span className="font-semibold text-ok">Free</span>}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Taxes ({pricing.taxPercent}%)</dt><dd className="tabular-nums">{money(bill.tax)}</dd></div>
+              <div className="flex items-baseline justify-between border-t border-line pt-4">
+                <dt className="font-semibold">Total</dt>
+                <dd className="font-display text-3xl tabular-nums">{money(bill.totalPrice)}</dd>
               </div>
-
-              <button
-                onClick={checkout}
-                disabled={!cart.length || !selectedAddress}
-                className="mt-5 w-full py-3 rounded-2xl font-semibold text-white bg-gradient-to-r from-green-500 to-orange-500 disabled:opacity-50"
-              >
-                Pay & Place Order
-              </button>
+            </dl>
+            <div className="px-6 pb-6">
+              {quote?.error && <p className="mb-3 rounded-xl bg-danger/10 px-4 py-3 text-[13px] text-danger">{quote.error}</p>}
+              <Button size="lg" className="w-full" loading={placing} disabled={!isCustomer || !addressId || !!quote?.error} onClick={placeOrder}>
+                {method === "cod" ? "Place order" : <><Lock className="h-4 w-4" /> Pay {money(bill.totalPrice)}</>}
+              </Button>
+              {totals.toFreeDelivery > 0 && <p className="mt-3 text-center text-xs text-muted">Add {money(totals.toFreeDelivery)} more for free delivery.</p>}
             </div>
-          </div>
+          </aside>
         </div>
       </div>
-    </main>
+
+      <Modal open={adding} onClose={() => setAdding(false)} title="New address">
+        <div className="p-6">
+          <AddressForm onCancel={() => setAdding(false)} onSaved={(a) => { setAddresses((list) => [a, ...(list || []).map((x) => (a.isDefault ? { ...x, isDefault: false } : x))]); setAddressId(a._id); setAdding(false); }} />
+        </div>
+      </Modal>
+    </>
   );
 }

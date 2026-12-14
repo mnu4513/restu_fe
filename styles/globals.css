@@ -2,33 +2,57 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Custom theme variables */
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@media (prefers-color-scheme: dark) {
+@layer base {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --bg: 249 245 238;
+    --surface: 255 253 249;
+    --sunken: 241 235 225;
+    --ink: 31 27 22;
+    --muted: 116 106 94;
+    --line: 228 218 202;
+    --brass: 154 120 68;
+    --forest: 44 72 56;
+    --wine: 122 40 48;
+    --ok: 46 125 80;
+    --warn: 176 118 22;
+    --danger: 180 52 52;
+    --chart: 168 112 31;
+    color-scheme: light;
   }
+  .dark {
+    --bg: 19 17 15;
+    --surface: 28 25 22;
+    --sunken: 14 12 11;
+    --ink: 240 233 222;
+    --muted: 166 155 141;
+    --line: 55 50 44;
+    --brass: 205 170 110;
+    --forest: 120 170 140;
+    --wine: 214 120 128;
+    --ok: 110 190 140;
+    --warn: 225 170 80;
+    --danger: 235 110 110;
+    --chart: 200 146 58;
+    color-scheme: dark;
+  }
+  html { -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-bg text-ink font-sans antialiased; font-feature-settings: "ss01", "cv11"; }
+  h1, h2, h3, .font-display { font-family: var(--font-display), Georgia, serif; letter-spacing: -0.01em; font-variant-numeric: lining-nums; font-feature-settings: "lnum" 1; }
+  ::selection { background: rgb(var(--brass) / 0.25); }
+  :focus-visible { outline: 2px solid rgb(var(--brass)); outline-offset: 2px; }
+  input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
-
-.input-style {
-  @apply border px-4 py-3 rounded-xl bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-green-500 outline-none;
-}
-
-.input {
-  @apply w-full px-4 py-3 rounded-2xl
-  border border-gray-200 dark:border-white/10
-  bg-white dark:bg-white/[0.02]
-  text-gray-900 dark:text-white
-  outline-none focus:ring-2 focus:ring-orange-400;
+@layer components {
+  .container-x { @apply mx-auto w-full max-w-7xl px-5 sm:px-8; }
+  .eyebrow { @apply text-[11px] font-semibold uppercase tracking-eyebrow text-brass; }
+  .card { @apply rounded-2xl border border-line bg-surface; }
+  .field {
+    @apply w-full rounded-xl border border-line bg-surface px-4 py-3 text-[15px] text-ink placeholder:text-muted/70
+      transition focus:border-brass focus:outline-none focus:ring-4 focus:ring-brass/15 disabled:opacity-60;
+  }
+  .label { @apply mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted; }
+  .link-underline { @apply underline decoration-line decoration-1 underline-offset-4 transition hover:decoration-brass; }
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
 }

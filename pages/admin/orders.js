@@ -1,331 +1,156 @@
-import { useEffect, useState, useContext, useCallback } from "react";
+import { useEffect, useState } from "react";
+import Head from "next/head";
 import { useRouter } from "next/router";
-import api from "@/utils/axios";
-import { AuthContext } from "@/context/AuthContext";
-import Loader from "@/components/Loader";
-import toast from "react-hot-toast";
-import io from "socket.io-client";
+import { Search, ReceiptText, ChevronLeft, ChevronRight, Bike } from "lucide-react";
+import { AdminHeader } from "@/components/layout/AdminLayout";
+import OrderDrawer from "@/components/admin/OrderDrawer";
+import { Button, Empty, Skeleton, Img } from "@/components/ui";
+import StatusPill from "@/components/ui/StatusPill";
+import useFetch from "@/lib/useFetch";
+import { useSocketEvents } from "@/context/SocketContext";
+import { ACTIVE_STATUSES, upsert } from "@/lib/orders";
+import { cx, itemThumb, money, shortId, timeAgo } from "@/lib/format";
+import { APP_NAME } from "@/lib/config";
 
-import { AnimatePresence, motion } from "framer-motion";
-import AdminOrderCard from "@/components/admin/AdminOrderCard";
-import AdminSearchBar from "@/components/admin/AdminSearchBar";
-import AdminPagination from "@/components/admin/AdminPagination";
+const TABS = [
+  ["active", "Active"],
+  ["Pending", "New"],
+  ["Accepted", "Accepted"],
+  ["Preparing", "Preparing"],
+  ["Out for Delivery", "On the way"],
+  ["Delivered", "Delivered"],
+  ["Cancelled", "Cancelled"],
+  ["", "All"],
+];
+
+const matches = (status, o) => !status || (status === "active" ? ACTIVE_STATUSES.includes(o.status) : o.status === status);
 
 export default function AdminOrders() {
   const router = useRouter();
-  const { user } = useContext(AuthContext);
+  const status = typeof router.query.status === "string" ? router.query.status : "active";
+  const page = Number(router.query.page) || 1;
+  const [q, setQ] = useState("");
+  const [search, setSearch] = useState("");
+  const [openId, setOpenId] = useState(null);
 
-  const [orders, setOrders] = useState([]);
-  const [deliveryPersons, setDeliveryPersons] = useState([]);
-
-  const [loading, setLoading] = useState(true);
-  const [deliveryLoading, setDeliveryLoading] = useState(true);
-
-  const [page, setPage] = useState(1);
-  const [pages, setPages] = useState(1);
-  const [lastSearch, setLastSearch] = useState("");
-
-  const API = process.env.NEXT_PUBLIC_API_URL;
-
-  // ================= AUTH GUARD =================
-  useEffect(() => {
-    if (!loading && (!user || user.role !== "admin")) {
-      router.replace("/login");
-    }
-  }, [user, loading, router]);
-
-  // ================= FETCH ORDERS =================
-  const fetchOrders = useCallback(
-    async (searchValue = "") => {
-      if (!user || user.role !== "admin") return;
-
-      setLoading(true);
-
-      try {
-        const q = encodeURIComponent(searchValue || "");
-
-        const { data } = await api.get(
-          `${API}/api/admin/orders?page=${page}&limit=20&search=${q}&t=${Date.now()}`,
-          {
-            headers: {
-              Authorization: `Bearer ${user.token}`,
-            },
-          }
-        );
-
-        setOrders(data.orders || []);
-        setPages(data.pages || 1);
-      } catch (err) {
-        console.error("Fetch orders error:", err);
-        toast.error(
-          err?.response?.data?.message || "Failed to load orders"
-        );
-      } finally {
-        setLoading(false);
-      }
-    },
-    [user, page, API]
-  );
+  const url = router.isReady ? `/api/admin/orders?status=${encodeURIComponent(status)}&page=${page}&limit=20&q=${encodeURIComponent(search)}` : null;
+  const { data, setData, loading } = useFetch(url);
+  const { data: ridersData } = useFetch("/api/admin/users?role=delivery");
+  const riders = (ridersData?.users || []).filter((r) => r.isActive !== false);
 
   useEffect(() => {
-    fetchOrders(lastSearch);
-  }, [fetchOrders, page, lastSearch]);
-
-  // ================= FETCH DELIVERY PERSONS =================
-  const fetchDeliveryPersons = useCallback(async () => {
-    if (!user || user.role !== "admin") return;
-
-    setDeliveryLoading(true);
-
-    try {
-      const { data } = await api.get(
-        `${API}/api/admin/users?t=${Date.now()}`,
-        {
-          headers: {
-            Authorization: `Bearer ${user.token}`,
-          },
-        }
-      );
-
-      /*
-       * Admin users API may return:
-       * { users: [...] }
-       *
-       * Keep this defensive so the UI doesn't break
-       * if the API response contains another wrapper.
-       */
-      const users = Array.isArray(data?.users)
-        ? data.users
-        : Array.isArray(data)
-        ? data
-        : [];
-
-      const deliveryUsers = users.filter(
-        (u) => u?.role === "delivery"
-      );
-
-      setDeliveryPersons(deliveryUsers);
-    } catch (err) {
-      console.error("Fetch delivery persons error:", err);
-
-      toast.error(
-        err?.response?.data?.message ||
-          "Failed to load delivery persons"
-      );
-
-      setDeliveryPersons([]);
-    } finally {
-      setDeliveryLoading(false);
-    }
-  }, [user, API]);
-
+    if (typeof router.query.open === "string") setOpenId(router.query.open);
+  }, [router.query.open]);
   useEffect(() => {
-    fetchDeliveryPersons();
-  }, [fetchDeliveryPersons]);
+    const t = setTimeout(() => setSearch(q.trim()), 350);
+    return () => clearTimeout(t);
+  }, [q]);
 
-  // ================= SEARCH =================
-  const handleSearchSubmit = (value) => {
-    setLastSearch(value || "");
-    setPage(1);
-    fetchOrders(value || "");
-  };
+  const go = (query) => router.replace({ pathname: "/admin/orders", query: { ...query } }, undefined, { shallow: true });
 
-  // ================= SOCKET =================
-  useEffect(() => {
-    if (!user || user.role !== "admin") return;
-
-    const socketInstance = io(API, {
-      auth: {
-        token: user.token,
-      },
+  const apply = (o) =>
+    setData((d) => {
+      if (!d) return d;
+      const list = upsert(d.orders, o);
+      return { ...d, orders: list.filter((x) => matches(status, x) || x._id === openId) };
     });
+  useSocketEvents({
+    orderCreated: (o) => matches(status, o) && page === 1 && !search && apply(o),
+    orderUpdated: (o) => apply(o),
+  });
 
-    const onOrderUpdated = (updatedOrder) => {
-      if (!updatedOrder?._id) return;
+  const orders = data?.orders || [];
+  const open = orders.find((o) => o._id === openId) || null;
+  // If the order isn't on this page (e.g. opened from the dashboard), fetch it.
+  const { data: single, setData: setSingle } = useFetch(openId && !open ? `/api/admin/orders?q=${openId}` : null);
+  const drawerOrder = open || single?.orders?.[0] || null;
 
-      setOrders((prev) => {
-        const exists = prev.find(
-          (o) => o._id === updatedOrder._id
-        );
-
-        if (exists) {
-          return prev.map((o) =>
-            o._id === updatedOrder._id
-              ? updatedOrder
-              : o
-          );
-        }
-
-        const audio = new Audio("/sounds/ding.mp3");
-        audio.play().catch(() => {});
-
-        toast.success(
-          `📦 New Order ${updatedOrder._id.slice(-5)}`
-        );
-
-        return [updatedOrder, ...prev];
-      });
-    };
-
-    socketInstance.on("orderUpdated", onOrderUpdated);
-
-    return () => {
-      socketInstance.off("orderUpdated", onOrderUpdated);
-      socketInstance.disconnect();
-    };
-  }, [user, API]);
-
-  // ================= STATUS UPDATE =================
-  const updateStatus = async (orderId, status) => {
-    try {
-      const { data } = await api.put(
-        `${API}/api/admin/${orderId}/status`,
-        { status },
-        {
-          headers: {
-            Authorization: `Bearer ${user.token}`,
-          },
-        }
-      );
-
-      toast.success("Order updated");
-
-      setOrders((prev) =>
-        prev.map((o) =>
-          o._id === orderId ? data.order : o
-        )
-      );
-    } catch (err) {
-      console.error("Update status error:", err);
-
-      toast.error(
-        err?.response?.data?.message ||
-          "Error updating order"
-      );
-    }
-  };
-
-  // ================= ASSIGN DELIVERY =================
-  const assignDeliveryPerson = async (
-    orderId,
-    deliveryPersonId
-  ) => {
-    if (!deliveryPersonId) {
-      toast.error("Please select a delivery person");
-      return;
-    }
-
-    try {
-      const { data } = await api.put(
-        `${API}/api/admin/orders/${orderId}/assign-delivery`,
-        {
-          deliveryPersonId,
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${user.token}`,
-          },
-        }
-      );
-
-      toast.success(
-        "Delivery person assigned successfully"
-      );
-
-      if (data?.order) {
-        setOrders((prev) =>
-          prev.map((o) =>
-            o._id === orderId ? data.order : o
-          )
-        );
-      }
-    } catch (err) {
-      console.error("Assign delivery error:", err);
-
-      toast.error(
-        err?.response?.data?.message ||
-          "Failed to assign delivery person"
-      );
-    }
-  };
-
-  // ================= LOADER =================
-  if (loading) return <Loader />;
-
-  // ================= UI =================
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-[#0b0f19] p-6">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <>
+      <Head><title>{`Orders · ${APP_NAME} Admin`}</title></Head>
+      <AdminHeader eyebrow="Service" title="Orders" actions={<div className="relative w-full sm:w-72"><Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Customer name, email or order #" className="field h-11 pl-10 text-sm" /></div>}>
+        New orders appear here instantly, with a chime.
+      </AdminHeader>
 
-        {/* HEADER */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex flex-col md:flex-row md:items-center md:justify-between gap-4"
-        >
-          <h2 className="text-3xl font-bold text-gray-900 dark:text-white">
-            📦 All Orders
-          </h2>
-
-          <div className="text-sm text-gray-500 dark:text-gray-400">
-            Total Pages: {pages}
-          </div>
-        </motion.div>
-
-        {/* SEARCH */}
-        <div
-          className="
-            bg-white/70 dark:bg-white/[0.03]
-            backdrop-blur-xl
-            border border-gray-200 dark:border-white/10
-            rounded-2xl p-4
-          "
-        >
-          <AdminSearchBar
-            onSearch={handleSearchSubmit}
-            initialValue={lastSearch}
-          />
-        </div>
-
-        {/* ORDERS LIST */}
-        {orders.length === 0 ? (
-          <div className="text-center text-gray-500 py-10">
-            No orders found
-          </div>
-        ) : (
-          <AnimatePresence>
-            <div className="grid grid-cols-1 gap-4">
-              {orders.map((order) => (
-                <AdminOrderCard
-                  key={order._id}
-                  order={order}
-                  onUpdateStatus={updateStatus}
-                  deliveryPersons={deliveryPersons}
-                  deliveryLoading={deliveryLoading}
-                  onAssignDelivery={assignDeliveryPerson}
-                />
-              ))}
-            </div>
-          </AnimatePresence>
-        )}
-
-        {/* PAGINATION */}
-        <div
-          className="
-            bg-white/70 dark:bg-white/[0.03]
-            backdrop-blur-xl
-            border border-gray-200 dark:border-white/10
-            rounded-2xl p-4
-          "
-        >
-          <AdminPagination
-            page={page}
-            pages={pages}
-            setPage={setPage}
-          />
-        </div>
-
+      <div className="no-scrollbar -mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0">
+        {TABS.map(([value, label]) => (
+          <button
+            key={label}
+            onClick={() => go(value === "active" ? {} : { status: value })}
+            className={cx("relative whitespace-nowrap px-4 py-3 text-sm font-semibold transition", status === value ? "text-ink" : "text-muted hover:text-ink")}
+          >
+            {label}
+            {status === value && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-brass" />}
+          </button>
+        ))}
       </div>
-    </div>
+
+      {loading ? (
+        <div className="space-y-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-20" />)}</div>
+      ) : orders.length === 0 ? (
+        <Empty icon={ReceiptText} title={search ? "No orders match that search" : "Nothing here right now"}>
+          {status === "active" ? "When customers order, their orders will appear here." : "Try another tab."}
+        </Empty>
+      ) : (
+        <div className="card overflow-hidden">
+          <div className="hidden grid-cols-[90px_1.4fr_1fr_110px_150px_110px] gap-4 border-b border-line bg-sunken/50 px-5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted lg:grid">
+            <span>Order</span><span>Customer & items</span><span>Rider</span><span>Placed</span><span>Status</span><span className="text-right">Total</span>
+          </div>
+          <ul className="divide-y divide-line">
+            {orders.map((o) => (
+              <li key={o._id}>
+                <button onClick={() => setOpenId(o._id)} className={cx("grid w-full grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-5 py-4 text-left transition hover:bg-sunken/50 lg:grid-cols-[90px_1.4fr_1fr_110px_150px_110px]", o.status === "Pending" && "bg-warn/[0.04]")}>
+                  <span className="font-mono text-xs text-muted lg:order-none">#{shortId(o._id)}</span>
+                  <span className="text-right text-sm font-semibold tabular-nums lg:hidden">{money(o.totalPrice)}</span>
+                  <span className="col-span-2 flex min-w-0 items-center gap-3 lg:col-span-1">
+                    <span className="flex -space-x-2">
+                      {o.items.slice(0, 3).map((i, idx) => <Img key={idx} src={itemThumb(i)} alt="" className="h-9 w-9 rounded-lg ring-2 ring-surface" />)}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold">{o.user?.name || "Customer"}</span>
+                      <span className="block truncate text-xs text-muted">{o.items.reduce((s, i) => s + i.quantity, 0)} items · {o.paymentMethod === "cod" ? "Cash" : "Paid online"}{o.note ? " · has note" : ""}</span>
+                    </span>
+                  </span>
+                  <span className="hidden truncate text-[13px] lg:flex lg:items-center lg:gap-1.5">
+                    {o.deliveryPerson ? <><Bike className="h-3.5 w-3.5 text-muted" /> {o.deliveryPerson.name}{o.deliveryStatus === "Rejected" && <span className="text-danger"> (declined)</span>}</> : <span className="text-muted">Not assigned</span>}
+                  </span>
+                  <span className="hidden text-xs text-muted lg:block">{timeAgo(o.createdAt)}</span>
+                  <span className="col-span-2 lg:col-span-1"><StatusPill status={o.status} /></span>
+                  <span className="hidden text-right text-sm font-semibold tabular-nums lg:block">{money(o.totalPrice)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {data?.pages > 1 && (
+        <div className="mt-6 flex items-center justify-between text-sm text-muted">
+          <span>{data.total} orders · page {page} of {data.pages}</span>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => go({ ...router.query, page: page - 1 })}><ChevronLeft className="h-4 w-4" /> Previous</Button>
+            <Button size="sm" variant="outline" disabled={page >= data.pages} onClick={() => go({ ...router.query, page: page + 1 })}>Next <ChevronRight className="h-4 w-4" /></Button>
+          </div>
+        </div>
+      )}
+
+      <OrderDrawer
+        order={drawerOrder}
+        riders={riders}
+        onClose={() => {
+          setOpenId(null);
+          if (router.query.open) {
+            const { open: _o, ...rest } = router.query;
+            go(rest);
+          }
+        }}
+        onChange={(o) => {
+          apply(o);
+          if (single) setSingle({ orders: [o] });
+        }}
+      />
+    </>
   );
 }
+
+AdminOrders.layout = "admin";

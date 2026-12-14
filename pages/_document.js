@@ -1,15 +1,11 @@
 import { Html, Head, Main, NextScript } from "next/document";
-import Script from "next/script";
 
 export default function Document() {
   return (
-    <Html lang="en">
+    <Html lang="en" suppressHydrationWarning>
       <Head>
-        {/* Razorpay Checkout Script */}
-        <Script
-          src="https://checkout.razorpay.com/v1/checkout.js"
-          strategy="beforeInteractive"
-        />
+        <link rel="icon" href="/favicon.ico" />
+        <meta name="theme-color" content="#f9f5ee" />
       </Head>
       <body>
         <Main />

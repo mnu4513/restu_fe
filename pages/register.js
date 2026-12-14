@@ -1,256 +1,121 @@
-import { useContext, useState } from "react";
-import { AuthContext } from "@/context/AuthContext";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/router";
 import toast from "react-hot-toast";
-import api from "@/utils/axios";
-import { motion, AnimatePresence } from "framer-motion";
+import { MailCheck } from "lucide-react";
+import AuthShell from "@/components/layout/AuthShell";
+import { Button, Field } from "@/components/ui";
+import PasswordInput from "@/components/ui/PasswordInput";
+import OtpInput from "@/components/ui/OtpInput";
+import { useAuth } from "@/context/AuthContext";
+import api from "@/lib/api";
+import { errorMessage, safeNext } from "@/lib/format";
 
 export default function Register() {
-  const { register } = useContext(AuthContext);
   const router = useRouter();
-
-  const [step, setStep] = useState(1);
+  const { adopt, user, ready } = useAuth();
+  const [step, setStep] = useState("details");
+  const [form, setForm] = useState({ name: "", email: "", number: "", password: "" });
   const [otp, setOtp] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
-  const [form, setForm] = useState({
-    name: "",
-    email: "",
-    number: "",
-    password: "",
-  });
+  useEffect(() => {
+    if (ready && user && step !== "done") router.replace("/");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, user]);
+  useEffect(() => {
+    if (!cooldown) return;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
 
-  const API = process.env.NEXT_PUBLIC_API_URL;
-
-  const handleSendOtp = async (e) => {
-    e.preventDefault();
-
+  const sendCode = async (e) => {
+    e?.preventDefault();
+    setError("");
+    if (!/^[6-9]\d{9}$/.test(form.number)) return setError("Please enter a valid 10-digit mobile number");
+    if (form.password.length < 8) return setError("Password must be at least 8 characters");
+    setBusy(true);
     try {
-      await api.post(`${API}/api/auth/send-otp`, {
-        name: form.name,
-        email: form.email,
-      });
-
-      toast.success("OTP sent to your email 📩");
-      setStep(2);
+      const { data } = await api.post("/api/auth/send-otp", { name: form.name.trim(), email: form.email.trim() });
+      setStep("verify");
+      setCooldown(45);
+      setOtp("");
+      toast.success(data.message);
+      if (data.devOtp) toast(`Development code: ${data.devOtp}`, { icon: "🔐", duration: 10000 });
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to send OTP");
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleVerifyOtp = async (e) => {
+  const verify = async (e) => {
     e.preventDefault();
-
+    if (otp.length !== 6) return setError("Enter the 6-digit code");
+    setBusy(true);
+    setError("");
     try {
-      const { data } = await api.post(`${API}/api/auth/verify-otp`, {
-        email: form.email,
-        otp,
-      });
-
-      if (data.success) {
-        await api.post(`${API}/api/auth/register`, {
-          name: form.name,
-          email: form.email,
-          number: form.number,
-          password: form.password,
-        });
-
-        toast.success("Account created 🎉 Please login");
-        router.push("/login");
-      } else {
-        toast.error("OTP verification failed");
-      }
+      const { data: v } = await api.post("/api/auth/verify-otp", { email: form.email.trim(), otp });
+      const { data } = await api.post("/api/auth/register", { ...form, name: form.name.trim(), email: form.email.trim(), verificationToken: v.verificationToken });
+      setStep("done");
+      adopt(data);
+      toast.success(`Welcome to the table, ${data.user.name.split(" ")[0]}`);
+      router.replace(safeNext(router.query.next) || "/food");
     } catch (err) {
-      toast.error(err?.response?.data?.message || "OTP verification failed");
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
     }
   };
 
+  if (step === "verify" || step === "done") {
+    return (
+      <AuthShell title="Verify email" eyebrow="One last step" heading="Check your inbox." sub={<>We sent a 6-digit code to <b className="text-ink">{form.email}</b>.</>}>
+        <form onSubmit={verify} className="space-y-6">
+          <div className="flex justify-center"><MailCheck className="h-10 w-10 text-brass" strokeWidth={1.3} /></div>
+          <OtpInput value={otp} onChange={setOtp} autoFocus />
+          {error && <p className="rounded-xl bg-danger/10 px-4 py-3 text-[13px] text-danger">{error}</p>}
+          <Button type="submit" size="lg" loading={busy} className="w-full">Verify and create account</Button>
+          <div className="flex justify-between text-[13px]">
+            <button type="button" onClick={() => { setStep("details"); setError(""); }} className="text-muted hover:text-ink">← Change details</button>
+            <button type="button" disabled={cooldown > 0 || busy} onClick={sendCode} className="font-semibold text-brass disabled:text-muted">
+              {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
+            </button>
+          </div>
+        </form>
+      </AuthShell>
+    );
+  }
+
   return (
-    <main className="relative min-h-screen flex items-center justify-center bg-white dark:bg-[#0b0f19] overflow-hidden">
-
-      {/* Background Glow */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute top-[-120px] left-[-120px] w-72 h-72 bg-orange-500/20 blur-3xl rounded-full" />
-        <div className="absolute bottom-[-120px] right-[-120px] w-72 h-72 bg-green-500/20 blur-3xl rounded-full" />
-      </div>
-
-      {/* CARD */}
-      <motion.div
-        initial={{ opacity: 0, y: 30, scale: 0.95 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        className="
-          relative z-10
-          w-full max-w-md mx-4
-          rounded-3xl
-          border border-gray-200 dark:border-white/10
-          bg-white/70 dark:bg-white/[0.03]
-          backdrop-blur-2xl
-          shadow-2xl
-          p-8
-        "
-      >
-
-        {/* HEADER */}
-        <h2 className="text-3xl font-black text-center text-gray-900 dark:text-white">
-          Create Account 🍽️
-        </h2>
-
-        <p className="text-center text-sm text-gray-500 dark:text-gray-400 mt-2">
-          Join and enjoy fresh food daily
-        </p>
-
-        {/* STEP INDICATOR */}
-        <div className="flex items-center justify-center gap-3 mt-6">
-          {[1, 2].map((s) => (
-            <div
-              key={s}
-              className={`
-                h-2 w-16 rounded-full transition-all
-                ${step >= s
-                  ? "bg-gradient-to-r from-orange-500 to-green-500"
-                  : "bg-gray-200 dark:bg-white/10"
-                }
-              `}
-            />
-          ))}
-        </div>
-
-        {/* FORM */}
-        <AnimatePresence mode="wait">
-
-          {/* STEP 1 */}
-          {step === 1 && (
-            <motion.form
-              key="step1"
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 20 }}
-              onSubmit={handleSendOtp}
-              className="mt-8 space-y-4"
-            >
-              <Input
-                placeholder="Full Name"
-                value={form.name}
-                onChange={(e) =>
-                  setForm({ ...form, name: e.target.value })
-                }
-              />
-
-              <Input
-                placeholder="Email"
-                value={form.email}
-                onChange={(e) =>
-                  setForm({ ...form, email: e.target.value })
-                }
-              />
-
-              <Input
-                placeholder="Phone Number"
-                value={form.number}
-                onChange={(e) =>
-                  setForm({ ...form, number: e.target.value })
-                }
-              />
-
-              <Input
-                type="password"
-                placeholder="Password"
-                value={form.password}
-                onChange={(e) =>
-                  setForm({ ...form, password: e.target.value })
-                }
-              />
-
-              <button
-                type="submit"
-                className="
-                  w-full py-3
-                  rounded-2xl
-                  font-semibold
-                  text-white
-                  bg-gradient-to-r from-orange-500 to-green-500
-                  hover:scale-[1.02]
-                  active:scale-95
-                  transition
-                "
-              >
-                Send OTP
-              </button>
-            </motion.form>
-          )}
-
-          {/* STEP 2 */}
-          {step === 2 && (
-            <motion.form
-              key="step2"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              onSubmit={handleVerifyOtp}
-              className="mt-8 space-y-4"
-            >
-              <p className="text-sm text-gray-600 dark:text-gray-400">
-                OTP sent to <strong>{form.email}</strong>
-              </p>
-
-              <Input
-                placeholder="Enter OTP"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value)}
-              />
-
-              <button
-                type="submit"
-                className="
-                  w-full py-3
-                  rounded-2xl
-                  font-semibold
-                  text-white
-                  bg-gradient-to-r from-green-500 to-orange-500
-                  hover:scale-[1.02]
-                  active:scale-95
-                  transition
-                "
-              >
-                Verify & Create Account
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStep(1)}
-                className="
-                  w-full py-3
-                  rounded-2xl
-                  border border-gray-200 dark:border-white/10
-                  text-gray-700 dark:text-gray-300
-                  hover:bg-gray-100 dark:hover:bg-white/5
-                  transition
-                "
-              >
-                Back
-              </button>
-            </motion.form>
-          )}
-        </AnimatePresence>
-      </motion.div>
-    </main>
+    <AuthShell title="Create account" eyebrow="Join us" heading="Pull up a chair." sub="Create an account to order from the kitchen and the pantry." image="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=1600&q=80&auto=format&fit=crop">
+      <form onSubmit={sendCode} className="space-y-5">
+        <Field label="Full name">
+          <input className="field" autoComplete="name" value={form.name} onChange={set("name")} required minLength={2} maxLength={40} autoFocus />
+        </Field>
+        <Field label="Email">
+          <input className="field" type="email" autoComplete="email" value={form.email} onChange={set("email")} required />
+        </Field>
+        <Field label="Mobile number" hint="Your rider will call this number if needed">
+          <div className="flex">
+            <span className="flex items-center rounded-l-xl border border-r-0 border-line bg-sunken px-3.5 text-sm text-muted">+91</span>
+            <input className="field !rounded-l-none" inputMode="numeric" autoComplete="tel-national" value={form.number} onChange={(e) => setForm({ ...form, number: e.target.value.replace(/\D/g, "").slice(0, 10) })} required />
+          </div>
+        </Field>
+        <Field label="Password" hint="At least 8 characters">
+          <PasswordInput autoComplete="new-password" value={form.password} onChange={set("password")} required minLength={8} />
+        </Field>
+        {error && <p className="rounded-xl bg-danger/10 px-4 py-3 text-[13px] text-danger">{error}</p>}
+        <Button type="submit" size="lg" loading={busy} className="w-full">Continue</Button>
+      </form>
+      <p className="mt-8 text-center text-sm text-muted">
+        Already have an account? <Link href="/login" className="font-semibold text-ink link-underline">Sign in</Link>
+      </p>
+    </AuthShell>
   );
 }
 
-/* INPUT COMPONENT */
-function Input({ ...props }) {
-  return (
-    <input
-      {...props}
-      className="
-        w-full px-4 py-3
-        rounded-2xl
-        border border-gray-200 dark:border-white/10
-        bg-white dark:bg-white/5
-        text-gray-900 dark:text-white
-        outline-none
-        focus:ring-2 focus:ring-orange-500
-        transition
-      "
-    />
-  );
-}
+Register.layout = "bare";
