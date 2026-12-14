@@ -5,8 +5,8 @@ import { Button, Drawer, Modal } from "@/components/ui";
 import StatusPill from "@/components/ui/StatusPill";
 import OrderItems, { OrderBill } from "@/components/orders/OrderItems";
 import api from "@/lib/api";
-import { openInvoice } from "@/lib/orders";
-import { addressText, dateTime, errorMessage, shortId } from "@/lib/format";
+import { openInvoice, paymentTone } from "@/lib/orders";
+import { addressText, cx, dateTime, errorMessage, money, shortId } from "@/lib/format";
 
 const NEXT = {
   Pending: { status: "Accepted", label: "Accept order" },
@@ -68,7 +68,7 @@ export default function OrderDrawer({ order, riders, onClose, onChange }) {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
           <span>Placed {dateTime(order.createdAt)}</span>
           <span>·</span>
-          <span className={order.paymentInfo?.status === "Paid" ? "font-semibold text-ok" : "font-semibold text-warn"}>
+          <span className={cx("font-semibold", paymentTone(order.paymentInfo?.status))}>
             {order.paymentMethod === "cod" ? "Cash on delivery" : "Online"} · {order.paymentInfo?.status || "Paid"}
           </span>
           <button onClick={() => openInvoice(order)} className="ml-auto inline-flex items-center gap-1 font-semibold text-brass hover:underline"><Download className="h-3 w-3" /> Invoice</button>
@@ -141,8 +141,8 @@ export default function OrderDrawer({ order, riders, onClose, onChange }) {
       <Modal open={confirmCancel} onClose={() => setConfirmCancel(false)} title="Cancel this order?" size="sm">
         <div className="space-y-6 p-6">
           <p className="text-sm text-muted">
-            The customer will be notified by email.
-            {order.paymentMethod === "online" && order.paymentInfo?.status === "Paid" && " This order was paid online: remember to refund it from your Razorpay dashboard."}
+            The customer sees the change straight away.
+            {order.paymentMethod === "online" && order.paymentInfo?.status === "Paid" && ` It was paid online, so ${money(order.totalPrice)} will be refunded to the customer automatically through Razorpay.`}
           </p>
           <div className="flex gap-3">
             <Button variant="danger" className="flex-1" loading={busy === "Cancelled"} onClick={async () => (await setStatus("Cancelled")) && setConfirmCancel(false)}>Cancel order</Button>

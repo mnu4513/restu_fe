@@ -15,7 +15,7 @@ import api from "@/lib/api";
 import { useSocketEvents } from "@/context/SocketContext";
 import { useCart } from "@/context/CartContext";
 import { useMeta } from "@/context/MetaContext";
-import { ACTIVE_STATUSES, openInvoice, reorder, secondsLeftToCancel } from "@/lib/orders";
+import { ACTIVE_STATUSES, openInvoice, paymentTone, reorder, secondsLeftToCancel } from "@/lib/orders";
 import { addressText, dateTime, errorMessage, shortId } from "@/lib/format";
 import { APP_NAME } from "@/lib/config";
 
@@ -54,7 +54,7 @@ function CancelButton({ order, onCancelled }) {
         <div className="space-y-6 p-6">
           <p className="text-sm text-muted">
             The kitchen hasn&apos;t started on it yet.
-            {order.paymentMethod === "online" && " Your payment will be refunded to the original method in 5–7 working days."}
+            {order.paymentMethod === "online" && " Your payment will be refunded automatically to the original method; it usually arrives in 5–7 working days."}
           </p>
           <div className="flex gap-3">
             <Button variant="danger" loading={busy} onClick={cancel} className="flex-1">Yes, cancel</Button>
@@ -166,7 +166,7 @@ function OrderDetail() {
           </section>
           <section className="card p-6">
             <p className="label">Payment</p>
-            <p className="text-sm">{order.paymentMethod === "cod" ? "Cash on delivery" : "Paid online"} · <span className={order.paymentInfo?.status === "Paid" ? "text-ok" : "text-warn"}>{order.paymentInfo?.status || "Paid"}</span></p>
+            <p className="text-sm">{order.paymentMethod === "cod" ? "Cash on delivery" : "Paid online"} · <span className={paymentTone(order.paymentInfo?.status)}>{order.paymentInfo?.status || "Paid"}</span></p>
             {order.paymentInfo?.paymentId && <p className="mt-1 font-mono text-xs text-muted">{order.paymentInfo.paymentId}</p>}
           </section>
           {order.note && (

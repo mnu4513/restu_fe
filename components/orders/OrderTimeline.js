@@ -26,7 +26,8 @@ export default function OrderTimeline({ order, compact }) {
         <X className="h-5 w-5" />
         <span>
           This order was cancelled {at ? `on ${dateTime(at)}` : ""}.
-          {order.paymentMethod === "online" && order.paymentInfo?.status === "Paid" && " Your refund will reach you in 5–7 working days."}
+          {order.paymentInfo?.status === "Refunded" && " Your payment has been refunded and should reach your account in 5–7 working days."}
+          {["Paid", "Refund failed"].includes(order.paymentInfo?.status) && order.paymentMethod !== "cod" && " Our team will refund your payment shortly."}
         </span>
       </div>
     );
