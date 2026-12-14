@@ -2,7 +2,7 @@ import "@/styles/globals.css";
 import Head from "next/head";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "react-hot-toast";
-import { Cormorant_Garamond, Manrope } from "next/font/google";
+import localFont from "next/font/local";
 import { AuthProvider } from "@/context/AuthContext";
 import { MetaProvider } from "@/context/MetaContext";
 import { CartProvider } from "@/context/CartContext";
@@ -12,8 +12,24 @@ import AdminLayout from "@/components/layout/AdminLayout";
 import DeliveryLayout from "@/components/layout/DeliveryLayout";
 import { APP_NAME } from "@/lib/config";
 
-const display = Cormorant_Garamond({ subsets: ["latin"], weight: ["400", "500", "600"], style: ["normal", "italic"], variable: "--font-display" });
-const sans = Manrope({ subsets: ["latin"], variable: "--font-sans" });
+// Fonts are bundled with the site (variable files, Latin subset) so builds never
+// depend on reaching Google Fonts. Cormorant Garamond and Manrope, SIL Open Font License.
+const display = localFont({
+  src: [
+    { path: "../fonts/cormorant-garamond-latin.woff2", weight: "300 700", style: "normal" },
+    { path: "../fonts/cormorant-garamond-italic-latin.woff2", weight: "300 700", style: "italic" },
+  ],
+  variable: "--font-display",
+  display: "swap",
+  fallback: ["Georgia", "Times New Roman", "serif"],
+});
+const sans = localFont({
+  src: "../fonts/manrope-latin.woff2",
+  weight: "200 800",
+  variable: "--font-sans",
+  display: "swap",
+  fallback: ["system-ui", "Segoe UI", "Arial", "sans-serif"],
+});
 
 const LAYOUTS = { admin: AdminLayout, delivery: DeliveryLayout, site: SiteLayout, bare: ({ children }) => children };
 
