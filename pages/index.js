@@ -1,610 +1,222 @@
-"use client";
-
-import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
-
-import Hero from "@/components/Hero";
-import ItemCard from "@/components/ItemCard";
-import Loader from "@/components/Loader";
-
-import api from "@/utils/axios";
-
 import Link from "next/link";
+import { motion } from "framer-motion";
+import { ArrowRight, ChefHat, Truck, Radio, Leaf } from "lucide-react";
+import { Button, Img, SectionTitle } from "@/components/ui";
+import { ProductGrid } from "@/components/shop/ProductCard";
+import useFetch from "@/lib/useFetch";
+import { useMeta } from "@/context/MetaContext";
+import { money } from "@/lib/format";
 
-export default function Home() {
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
+const u = (id, w = 1600) => `https://images.unsplash.com/photo-${id}?w=${w}&q=80&auto=format&fit=crop`;
 
-  const API = process.env.NEXT_PUBLIC_API_URL;
+const fade = {
+  initial: { opacity: 0, y: 24 },
+  whileInView: { opacity: 1, y: 0 },
+  viewport: { once: true, margin: "-80px" },
+  transition: { duration: 0.8, ease: [0.2, 0.7, 0.2, 1] },
+};
 
-  // ==================================================
-  // FETCH MENU
-  // ==================================================
-
-  useEffect(() => {
-    const fetchMenu = async () => {
-      try {
-        const { data } = await api.get(`${API}/api/menu`);
-
-        // Keep all items.
-        // We will filter Food and Store separately below.
-        setItems(Array.isArray(data) ? data : []);
-      } catch (err) {
-        console.error("Failed to load menu:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchMenu();
-  }, [API]);
-
-  // ==================================================
-  // FILTER HOME PAGE ITEMS
-  // ==================================================
-
-  // Show only 3 Food items
-  const foodItems = items
-    .filter((item) => item.category === "food")
-    .slice(0, 3);
-
-  // Show only 6 Store items
-  const storeItems = items
-    .filter((item) => item.category === "store")
-    .slice(0, 6);
-
-  // ==================================================
-  // ANIMATION
-  // ==================================================
-
-  const gridVariants = {
-    hidden: {},
-    show: {
-      transition: {
-        staggerChildren: 0.12,
-      },
-    },
-  };
-
-  const cardVariants = {
-    hidden: {
-      opacity: 0,
-      y: 40,
-    },
-    show: {
-      opacity: 1,
-      y: 0,
-    },
-  };
-
-  // ==================================================
-  // RENDER
-  // ==================================================
-
+function Hero() {
+  const { pricing } = useMeta();
   return (
-    <main className="relative overflow-hidden bg-white dark:bg-[#0b0f19] transition-colors duration-500">
+    <section className="relative isolate min-h-[640px] overflow-hidden bg-[#14110e] text-white md:min-h-[min(92vh,860px)]">
+      <motion.div className="absolute inset-0 -z-10" initial={{ scale: 1.08 }} animate={{ scale: 1 }} transition={{ duration: 2.4, ease: "easeOut" }}>
+        <Img src={u("1414235077428-338989a2e8c0", 2200)} alt="" eager className="h-full w-full !bg-[#14110e]" />
+      </motion.div>
+      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black/80 via-black/50 to-black/10" />
+      <div className="absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-t from-black/60 to-transparent" />
 
-      {/* ==================================================
-          HERO
-      ================================================== */}
-
-      <Hero />
-
-
-      {/* ==================================================
-          BACKGROUND EFFECTS
-      ================================================== */}
-
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-
-        {/* Top Gradient Blob */}
-        <div
-          className="
-            absolute top-[20%] left-[-150px]
-            w-[300px] h-[300px]
-            rounded-full
-            bg-orange-500/10
-            blur-3xl
-          "
-        />
-
-        {/* Bottom Gradient Blob */}
-        <div
-          className="
-            absolute bottom-[10%] right-[-150px]
-            w-[320px] h-[320px]
-            rounded-full
-            bg-green-500/10
-            blur-3xl
-          "
-        />
-
+      <div className="container-x flex min-h-[640px] flex-col justify-center pb-28 pt-36 md:min-h-[min(92vh,860px)]">
+        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3, duration: 0.8 }} className="eyebrow mb-6 !text-[#d8bb85]">
+          Kitchen · Pantry · Delivery
+        </motion.p>
+        <motion.h1
+          initial={{ opacity: 0, y: 28 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.45, duration: 1, ease: [0.2, 0.7, 0.2, 1] }}
+          className="max-w-3xl text-[54px] font-normal leading-[0.95] sm:text-[84px] lg:text-[104px]"
+        >
+          Seasonal cooking, <em className="font-display italic text-[#e6cf9f]">delivered</em> with care.
+        </motion.h1>
+        <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7, duration: 0.9 }} className="mt-7 max-w-md text-[16px] leading-relaxed text-white/75">
+          Dishes cooked to order in our kitchen and a pantry of ingredients we trust, brought to your table, hot and on time.
+        </motion.p>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.85, duration: 0.9 }} className="mt-10 flex flex-wrap gap-3">
+          <Button href="/food" variant="brass" size="lg">
+            Order from the menu <ArrowRight className="h-4 w-4" />
+          </Button>
+          <Button href="/store" size="lg" className="!bg-white/10 !text-white ring-1 ring-white/30 backdrop-blur hover:!bg-white/20">
+            Shop the pantry
+          </Button>
+        </motion.div>
       </div>
 
-
-      {/* ==================================================
-          MENU SECTION
-      ================================================== */}
-
-      <section className="relative z-10 py-24">
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-
-
-          {/* ==================================================
-              SECTION HEADER
-          ================================================== */}
-
-          <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 mb-14">
-
-            {/* LEFT CONTENT */}
-            <motion.div
-              initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.7 }}
-              viewport={{ once: true }}
-            >
-
-              {/* Small Badge */}
-              <div
-                className="
-                  inline-flex items-center gap-2
-                  px-4 py-2 mb-5
-                  rounded-full
-                  border border-orange-200 dark:border-orange-500/20
-                  bg-orange-50 dark:bg-orange-500/10
-                  text-orange-600 dark:text-orange-400
-                  text-sm font-medium
-                "
-              >
-                🍴 Popular Choices
-              </div>
-
-
-              {/* Heading */}
-              <h2
-                className="
-                  text-4xl sm:text-5xl lg:text-6xl
-                  font-black
-                  leading-tight
-                  text-gray-900 dark:text-white
-                "
-              >
-                Explore
-
-                <span
-                  className="
-                    block
-                    bg-gradient-to-r
-                    from-red-500
-                    via-blue-400
-                    to-green-500
-                    bg-clip-text
-                    text-transparent
-                  "
-                >
-                  Food & Store
-                </span>
-              </h2>
-
-
-              {/* Description */}
-              <p
-                className="
-                  mt-5
-                  max-w-2xl
-                  text-base sm:text-lg
-                  leading-relaxed
-                  text-gray-600 dark:text-gray-400
-                "
-              >
-                Discover delicious food and everyday essentials,
-                carefully selected for you.
-              </p>
-
-            </motion.div>
-
-
-            {/* RIGHT BUTTON */}
-            <motion.div
-              initial={{ opacity: 0, x: 30 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.7 }}
-              viewport={{ once: true }}
-            >
-
-              <Link
-                href="/food"
-                className="
-                  group relative overflow-hidden
-                  inline-flex items-center justify-center
-                  px-7 py-4
-                  rounded-2xl
-                  bg-gradient-to-r
-                
-                  from-blue-400
-                  to-green-500
-                  text-white
-                  font-semibold
-                  shadow-xl shadow-orange-500/20
-                  hover:scale-105
-                  active:scale-95
-                  transition-all duration-300
-                "
-              >
-
-                {/* Shine Effect */}
-                <span
-                  className="
-                    absolute top-0 left-[-120%]
-                    h-full w-[120%]
-                    bg-gradient-to-r
-                    from-transparent
-                    via-white/30
-                    to-transparent
-                    skew-x-12
-                    group-hover:left-[120%]
-                    transition-all duration-1000
-                  "
-                />
-
-                <span className="relative z-10 flex items-center gap-2">
-                  🍔 Explore Food Menu →
-                </span>
-
-              </Link>
-
-            </motion.div>
-
-          </div>
-
-
-          {/* ==================================================
-              LOADING
-          ================================================== */}
-
-          {loading ? (
-
-            <div className="py-24 flex justify-center">
-              <Loader />
-            </div>
-
-          ) : (
-
-            <>
-
-              {/* ==================================================
-                  FOOD SECTION
-              ================================================== */}
-
-              {foodItems.length > 0 && (
-
-                <section className="mb-24">
-
-                  {/* Food Header */}
-                  <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8">
-
-                    <div>
-
-                      <div className="flex items-center gap-3">
-
-                        <span
-                          className="
-                            flex items-center justify-center
-                            w-11 h-11
-                            rounded-2xl
-                            bg-orange-500/10
-                            text-2xl
-                          "
-                        >
-                          🍔
-                        </span>
-
-                        <div>
-
-                          <h3 className="text-3xl sm:text-4xl font-black text-gray-900 dark:text-white">
-                            Food
-                          </h3>
-
-                          <p className="mt-1 text-gray-500 dark:text-gray-400">
-                            Fresh and delicious food for you
-                          </p>
-
-                        </div>
-
-                      </div>
-
-                    </div>
-
-
-                    {/* View All Food */}
-                    <Link
-                      href="/food"
-                      className="
-                        inline-flex items-center
-                        text-sm font-semibold
-                        text-orange-600 dark:text-orange-400
-                        hover:gap-3
-                        transition-all
-                      "
-                    >
-                      View All Food →
-                    </Link>
-
-                  </div>
-
-
-                  {/* Food Grid */}
-                  <motion.div
-                    initial="hidden"
-                    whileInView="show"
-                    viewport={{ once: true }}
-                    variants={gridVariants}
-                    className="
-                      grid
-                      grid-cols-1
-                      sm:grid-cols-2
-                      xl:grid-cols-3
-                      gap-6 lg:gap-8
-                    "
-                  >
-
-                    {foodItems.map((item) => (
-
-                      <motion.div
-                        key={item._id}
-                        variants={cardVariants}
-                        transition={{ duration: 0.6 }}
-                      >
-                        <ItemCard item={item} />
-                      </motion.div>
-
-                    ))}
-
-                  </motion.div>
-
-                </section>
-
-              )}
-
-
-              {/* ==================================================
-                  STORE SECTION
-              ================================================== */}
-
-              {storeItems.length > 0 && (
-
-                <section className="mb-24">
-
-                  {/* Store Header */}
-                  <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8">
-
-                    <div>
-
-                      <div className="flex items-center gap-3">
-
-                        <span
-                          className="
-                            flex items-center justify-center
-                            w-11 h-11
-                            rounded-2xl
-                            bg-green-500/10
-                            text-2xl
-                          "
-                        >
-                          🛒
-                        </span>
-
-                        <div>
-
-                          <h3 className="text-3xl sm:text-4xl font-black text-gray-900 dark:text-white">
-                            Store
-                          </h3>
-
-                          <p className="mt-1 text-gray-500 dark:text-gray-400">
-                            Everyday essentials at your convenience
-                          </p>
-
-                        </div>
-
-                      </div>
-
-                    </div>
-
-
-                    {/* View All Store */}
-                    <Link
-                      href="/store"
-                      className="
-                        inline-flex items-center
-                        text-sm font-semibold
-                        text-green-600 dark:text-green-400
-                        hover:gap-3
-                        transition-all
-                      "
-                    >
-                      View All Store →
-                    </Link>
-
-                  </div>
-
-
-                  {/* Store Grid */}
-                  <motion.div
-                    initial="hidden"
-                    whileInView="show"
-                    viewport={{ once: true }}
-                    variants={gridVariants}
-                    className="
-                      grid
-                      grid-cols-1
-                      sm:grid-cols-2
-                      lg:grid-cols-3
-                      xl:grid-cols-3
-                      gap-6 lg:gap-8
-                    "
-                  >
-
-                    {storeItems.map((item) => (
-
-                      <motion.div
-                        key={item._id}
-                        variants={cardVariants}
-                        transition={{ duration: 0.6 }}
-                      >
-                        <ItemCard item={item} />
-                      </motion.div>
-
-                    ))}
-
-                  </motion.div>
-
-                </section>
-
-              )}
-
-
-              {/* ==================================================
-                  NO ITEMS
-              ================================================== */}
-
-              {foodItems.length === 0 &&
-                storeItems.length === 0 && (
-
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    className="
-                      py-24
-                      text-center
-                      rounded-[32px]
-                      border border-gray-200 dark:border-white/10
-                      bg-gray-50 dark:bg-white/[0.03]
-                      backdrop-blur-xl
-                    "
-                  >
-
-                    <h3 className="text-2xl font-bold text-gray-900 dark:text-white">
-                      No Items Available
-                    </h3>
-
-                    <p className="mt-3 text-gray-500 dark:text-gray-400">
-                      Please check again later.
-                    </p>
-
-                  </motion.div>
-
-                )}
-
-            </>
-
-          )}
-
-
-          {/* ==================================================
-              BOTTOM CTA
-          ================================================== */}
-
-          {!loading &&
-            (foodItems.length > 0 || storeItems.length > 0) && (
-
-              <motion.div
-                initial={{ opacity: 0, y: 40 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.7 }}
-                viewport={{ once: true }}
-                className="mt-24"
-              >
-
-                <div
-                  className="
-                    relative overflow-hidden
-                    rounded-[40px]
-                    border border-gray-200 dark:border-white/10
-                    bg-gradient-to-br
-                    from-blue-500
-                    
-                    via-green-400
-                    to-blue-500
-                    p-8 sm:p-12
-                    shadow-2xl
-                  "
-                >
-
-                  {/* Background Glow */}
-                  <div
-                    className="
-                      absolute -top-24 -right-24
-                      w-72 h-72
-                      rounded-full
-                      bg-white/20
-                      blur-3xl
-                    "
-                  />
-
-
-                  {/* Content */}
-                  <div className="relative z-10 text-center">
-
-                    <h3
-                      className="
-                        text-3xl sm:text-4xl
-                        font-black
-                        text-white
-                      "
-                    >
-                      Hungry or Need Something?
-                    </h3>
-
-
-                    <p
-                      className="
-                        mt-4
-                        max-w-2xl mx-auto
-                        text-white/90
-                        text-base sm:text-lg
-                      "
-                    >
-                      Explore our complete food menu and store
-                      collection. Find everything you need in one place.
-                    </p>
-
-
-                    <Link
-                      href="/store"
-                      className="
-                        group inline-flex items-center justify-center
-                        mt-8
-                        px-8 py-4
-                        rounded-2xl
-                        bg-white
-                        text-gray-900
-                        font-semibold
-                        shadow-xl
-                        hover:scale-105
-                        active:scale-95
-                        transition-all duration-300
-                      "
-                    >
-
-                      <span className="flex items-center gap-2">
-                        Browse Store 🛍️
-                      </span>
-
-                    </Link>
-
-                  </div>
-
-                </div>
-
-              </motion.div>
-
-            )}
-
+      <div className="absolute inset-x-0 bottom-0 border-t border-white/15 bg-black/25 backdrop-blur-md">
+        <div className="container-x grid grid-cols-3 divide-x divide-white/15 text-center text-[11px] font-medium uppercase tracking-[0.14em] text-white/80 sm:text-xs">
+          <p className="py-4">Cooked to order</p>
+          <p className="py-4">Free delivery over {money(pricing.freeDeliveryAbove)}</p>
+          <p className="py-4">Live order tracking</p>
         </div>
-
-      </section>
-
-    </main>
+      </div>
+    </section>
   );
-};
+}
+
+function Doors() {
+  const doors = [
+    { href: "/food", eyebrow: "The Kitchen", title: "Dine in, at home", text: "Thalis, wood-fired pizza, grills and desserts made fresh for every order.", img: u("1585937421612-70a008356fbe", 1400) },
+    { href: "/store", eyebrow: "The Pantry", title: "Stock the shelves", text: "Aged rice, cold-pressed oils, fresh bread and everyday essentials.", img: u("1604719312566-8912e9227c6a", 1400) },
+  ];
+  return (
+    <section className="container-x py-24">
+      <div className="grid gap-6 md:grid-cols-2">
+        {doors.map((d, i) => (
+          <motion.div key={d.href} {...fade} transition={{ ...fade.transition, delay: i * 0.12 }}>
+            <Link href={d.href} className="group relative block overflow-hidden rounded-[28px]">
+              <Img src={d.img} alt="" className="aspect-[4/3] w-full sm:aspect-[5/4]" imgClassName="transition duration-[1200ms] group-hover:scale-105" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+              <div className="absolute inset-x-0 bottom-0 p-7 text-white sm:p-10">
+                <p className="eyebrow mb-3 !text-[#e2c58f]">{d.eyebrow}</p>
+                <h3 className="text-4xl sm:text-5xl">{d.title}</h3>
+                <p className="mt-3 max-w-sm text-sm text-white/75">{d.text}</p>
+                <span className="mt-6 inline-flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.14em]">
+                  Explore <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
+                </span>
+              </div>
+            </Link>
+          </motion.div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Featured({ category, eyebrow, title, text, href, cta }) {
+  const { data, loading } = useFetch(`/api/menu?category=${category}&featured=1&available=1`, { initial: [] });
+  if (!loading && (!data || data.length === 0)) return null;
+  return (
+    <section className="container-x py-16">
+      <motion.div {...fade}>
+        <SectionTitle
+          eyebrow={eyebrow}
+          title={title}
+          action={
+            <Link href={href} className="group inline-flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.14em]">
+              {cta} <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
+            </Link>
+          }
+        >
+          {text}
+        </SectionTitle>
+      </motion.div>
+      <ProductGrid items={(data || []).slice(0, 4)} loading={loading} count={4} />
+    </section>
+  );
+}
+
+function Story() {
+  return (
+    <section id="story" className="scroll-mt-24 bg-[#16130f] py-24 text-[#efe7da] md:py-32">
+      <div className="container-x grid items-center gap-14 md:grid-cols-2">
+        <motion.div {...fade} className="relative">
+          <Img src={u("1517248135467-4c7edcad34c4", 1400)} alt="Our dining room" className="aspect-[4/5] rounded-[28px] !bg-[#221d18]" />
+          <div className="absolute -bottom-8 -right-4 hidden w-56 rounded-2xl bg-[#efe7da] p-5 text-[#1f1b16] shadow-lift sm:block">
+            <p className="font-display text-5xl leading-none">100%</p>
+            <p className="mt-2 text-xs leading-relaxed text-[#6b6155]">of our dishes are cooked to order, never batch-held.</p>
+          </div>
+        </motion.div>
+        <motion.div {...fade} transition={{ ...fade.transition, delay: 0.15 }}>
+          <p className="eyebrow mb-5 !text-[#d8bb85]">Our story</p>
+          <h2 className="text-5xl leading-[1.02] sm:text-6xl">
+            A kitchen first.
+            <br />
+            <em className="italic text-[#e6cf9f]">Everything else follows.</em>
+          </h2>
+          <div className="mt-8 space-y-5 text-[15px] leading-relaxed text-[#c3b8a6]">
+            <p>
+              We started as a small kitchen cooking the food we grew up with: slow gravies, honest breads and desserts worth saving room for. The pantry grew out of
+              guests asking where we buy our rice, our oil, our coffee.
+            </p>
+            <p>Today you can order both together. Dinner from the kitchen and tomorrow&apos;s groceries, packed in the same bag and tracked live to your door.</p>
+          </div>
+          <div className="mt-10 grid grid-cols-3 gap-6 border-t border-white/10 pt-8">
+            {[
+              [ChefHat, "Made to order"],
+              [Leaf, "Market produce"],
+              [Truck, "Careful delivery"],
+            ].map(([Icon, label]) => (
+              <div key={label}>
+                <Icon className="h-6 w-6 text-[#d8bb85]" strokeWidth={1.4} />
+                <p className="mt-3 text-[13px] font-semibold">{label}</p>
+              </div>
+            ))}
+          </div>
+        </motion.div>
+      </div>
+    </section>
+  );
+}
+
+function Steps() {
+  const steps = [
+    [ChefHat, "Choose", "Pick dishes from the menu and essentials from the pantry, all in one bag."],
+    [Truck, "Pay your way", "Pay online with UPI, card or net banking, or choose cash on delivery."],
+    [Radio, "Track it live", "Watch your order move from our kitchen to your door, step by step."],
+  ];
+  return (
+    <section className="container-x py-24">
+      <motion.div {...fade}>
+        <SectionTitle eyebrow="How it works" title="Three steps to your table" align="center" />
+      </motion.div>
+      <div className="grid gap-px overflow-hidden rounded-[28px] border border-line bg-line md:grid-cols-3">
+        {steps.map(([Icon, title, text], i) => (
+          <motion.div key={title} {...fade} transition={{ ...fade.transition, delay: i * 0.1 }} className="bg-surface p-10">
+            <div className="flex items-center justify-between">
+              <Icon className="h-7 w-7 text-brass" strokeWidth={1.4} />
+              <span className="font-display text-5xl text-line">0{i + 1}</span>
+            </div>
+            <h3 className="mt-8 text-3xl">{title}</h3>
+            <p className="mt-3 text-sm leading-relaxed text-muted">{text}</p>
+          </motion.div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Closing() {
+  return (
+    <section className="container-x">
+      <motion.div {...fade} className="relative overflow-hidden rounded-[32px] bg-forest px-8 py-16 text-center text-white sm:py-24">
+        <Img src={u("1555939594-58d7cb561ad1", 1800)} alt="" className="absolute inset-0 opacity-25 mix-blend-luminosity" />
+        <div className="relative">
+          <p className="eyebrow mb-5 !text-[#e2c58f]">Tonight&apos;s dinner, sorted</p>
+          <h2 className="mx-auto max-w-2xl text-5xl leading-[1.02] sm:text-6xl">The table is set. All that&apos;s missing is you.</h2>
+          <div className="mt-10 flex flex-wrap justify-center gap-3">
+            <Button href="/food" size="lg" className="!bg-white !text-[#1f1b16] hover:!bg-white/90">
+              See the menu
+            </Button>
+            <Button href="/register" size="lg" className="!bg-transparent !text-white ring-1 ring-white/40 hover:!bg-white/10">
+              Create an account
+            </Button>
+          </div>
+        </div>
+      </motion.div>
+    </section>
+  );
+}
+
+export default function Home() {
+  return (
+    <>
+      <Hero />
+      <Doors />
+      <Featured category="food" eyebrow="Signatures" title="From our kitchen" text="The dishes our regulars come back for, cooked fresh the moment you order." href="/food" cta="Full menu" />
+      <div className="py-8" />
+      <Story />
+      <Featured category="store" eyebrow="The pantry" title="Staff picks" text="Ingredients we use in our own kitchen, now on your shelf." href="/store" cta="Shop pantry" />
+      <Steps />
+      <Closing />
+    </>
+  );
+}

@@ -1,221 +1,102 @@
-import { useContext, useEffect, useState } from "react";
-import { AuthContext } from "@/context/AuthContext";
-import api from "@/utils/axios";
+import { useState } from "react";
+import Head from "next/head";
 import toast from "react-hot-toast";
-import { useRouter } from "next/router";
-import AddressForm from "@/components/address/AddressForm";
+import { MapPin, Plus, Pencil, Trash2, Star } from "lucide-react";
+import RequireRole from "@/components/layout/RequireRole";
+import { Button, Empty, Modal, Skeleton, Badge } from "@/components/ui";
+import AddressForm from "@/components/shop/AddressForm";
+import useFetch from "@/lib/useFetch";
+import api from "@/lib/api";
+import { addressText, errorMessage } from "@/lib/format";
+import { APP_NAME } from "@/lib/config";
 
-export default function AddressPage() {
-  const { user, loading } = useContext(AuthContext);
-  const router = useRouter();
+function Addresses() {
+  const { data, loading, reload } = useFetch("/api/addresses", { initial: [] });
+  const [editing, setEditing] = useState(null);
+  const [removing, setRemoving] = useState(null);
+  const [busy, setBusy] = useState(false);
 
-  const [addresses, setAddresses] = useState([]);
-  const [form, setForm] = useState({
-    label: "",
-    addressLine: "",
-    city: "",
-    state: "",
-    pincode: "",
-  });
-  const [editingId, setEditingId] = useState(null);
-
-  const API = process.env.NEXT_PUBLIC_API_URL;
-
-  useEffect(() => {
-    if (loading) return;
-
-    if (!user) {
-      toast.error("Please login first");
-      router.replace("/login");
-      return;
-    }
-
-    if (user.role === "admin") {
-      toast.error("Admin doesn't need address");
-      router.replace("/admin");
-    }
-  }, [user, loading]);
-
-  useEffect(() => {
-    if (!user) return;
-
-    api
-      .get(`${API}/api/addresses`, {
-        headers: { Authorization: `Bearer ${user.token}` },
-      })
-      .then((res) => setAddresses(res.data || []))
-      .catch(() => toast.error("Failed to load addresses"));
-  }, [user]);
-
-  const saveAddress = async () => {
+  const makeDefault = async (a) => {
     try {
-      if (editingId) {
-        const { data } = await api.put(
-          `${API}/api/addresses/${editingId}`,
-          form,
-          { headers: { Authorization: `Bearer ${user.token}` } }
-        );
-
-        setAddresses(addresses.map((a) => (a._id === editingId ? data : a)));
-        toast.success("Address updated");
-      } else {
-        const { data } = await api.post(`${API}/api/addresses`, form, {
-          headers: { Authorization: `Bearer ${user.token}` },
-        });
-
-        setAddresses([...addresses, data]);
-        toast.success("Address added");
-      }
-
-      resetForm();
-    } catch {
-      toast.error("Failed to save address");
+      await api.put(`/api/addresses/${a._id}/default`);
+      toast.success(`${a.label} is now your default`);
+      reload({ quiet: true });
+    } catch (err) {
+      toast.error(errorMessage(err));
     }
   };
-
-  const resetForm = () => {
-    setEditingId(null);
-    setForm({
-      label: "",
-      addressLine: "",
-      city: "",
-      state: "",
-      pincode: "",
-    });
-  };
-
-  const startEdit = (addr) => {
-    setForm(addr);
-    setEditingId(addr._id);
-  };
-
-  const deleteAddress = async (id) => {
+  const remove = async () => {
+    setBusy(true);
     try {
-      await api.delete(`${API}/api/addresses/${id}`, {
-        headers: { Authorization: `Bearer ${user.token}` },
-      });
-
-      setAddresses(addresses.filter((a) => a._id !== id));
-      toast.success("Deleted");
-    } catch {
-      toast.error("Delete failed");
+      await api.delete(`/api/addresses/${removing._id}`);
+      toast.success("Address removed");
+      setRemoving(null);
+      reload({ quiet: true });
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
     }
   };
-
-  if (!user) return null;
 
   return (
-    <main className="min-h-screen bg-white dark:bg-[#0b0f19] relative overflow-hidden">
-      
-      {/* Glow background */}
-      <div className="pointer-events-none absolute inset-0">
-        <div className="absolute top-[-120px] left-[-120px] w-80 h-80 bg-orange-500/10 blur-3xl rounded-full" />
-        <div className="absolute bottom-[-120px] right-[-120px] w-80 h-80 bg-green-500/10 blur-3xl rounded-full" />
-      </div>
-
-      <div className="relative z-10 max-w-6xl mx-auto px-4 py-12">
-
-        {/* TITLE */}
-        <h2 className="text-3xl md:text-4xl font-black text-gray-900 dark:text-white mb-8">
-          🏠 My Addresses
-        </h2>
-
-        {/* FORM */}
-        <AddressForm
-          form={form}
-          setForm={setForm}
-          editingId={editingId}
-          onSave={saveAddress}
-          onCancel={resetForm}
-        />
-
-        {/* LIST */}
-        <div className="space-y-4 mt-8">
-          {addresses.length === 0 ? (
-            <div className="text-center py-16 text-gray-500 dark:text-gray-400">
-              No addresses saved yet
-            </div>
-          ) : (
-            addresses.map((a) => (
-              <div
-                key={a._id}
-                className="
-                  group
-                  rounded-3xl
-                  border border-gray-200 dark:border-white/10
-                  bg-white/70 dark:bg-white/[0.03]
-                  backdrop-blur-xl
-                  p-5 md:p-6
-                  flex flex-col md:flex-row md:items-center md:justify-between
-                  gap-4
-                  hover:shadow-xl
-                  transition
-                "
-              >
-                {/* LEFT */}
-                <div>
-                  <div className="flex items-center gap-3">
-                    <h3 className="font-bold text-gray-900 dark:text-white">
-                      {a.label}
-                    </h3>
-
-                    {a.isDefault && (
-                      <span className="text-xs px-2 py-1 rounded-full bg-green-500 text-white">
-                        Default
-                      </span>
-                    )}
-                  </div>
-
-                  <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                    {a.addressLine}, {a.city}, {a.state} - {a.pincode}
-                  </p>
-                </div>
-
-                {/* ACTIONS */}
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    onClick={() => startEdit(a)}
-                    className="px-4 py-2 rounded-xl bg-blue-500 text-white hover:bg-blue-600 transition"
-                  >
-                    Edit
-                  </button>
-
-                  <button
-                    onClick={() => deleteAddress(a._id)}
-                    className="px-4 py-2 rounded-xl bg-red-500 text-white hover:bg-red-600 transition"
-                  >
-                    Delete
-                  </button>
-
-                  {!a.isDefault && (
-                    <button
-                      onClick={async () => {
-                        const { data } = await api.put(
-                          `${API}/api/addresses/${a._id}/default`,
-                          {},
-                          { headers: { Authorization: `Bearer ${user.token}` } }
-                        );
-
-                        setAddresses(
-                          addresses.map((addr) => ({
-                            ...addr,
-                            isDefault: addr._id === data._id,
-                          }))
-                        );
-
-                        toast.success("Default updated");
-                      }}
-                      className="px-4 py-2 rounded-xl bg-yellow-500 text-white hover:bg-yellow-600 transition"
-                    >
-                      Set Default
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
+    <div className="container-x max-w-4xl py-12">
+      <Head><title>{`Addresses · ${APP_NAME}`}</title></Head>
+      <div className="mb-10 flex items-end justify-between gap-4">
+        <div>
+          <p className="eyebrow mb-3">Your account</p>
+          <h1 className="text-5xl sm:text-6xl">Addresses</h1>
         </div>
+        {data?.length > 0 && <Button onClick={() => setEditing({})}><Plus className="h-4 w-4" /> Add address</Button>}
       </div>
-    </main>
+
+      {loading ? (
+        <div className="grid gap-4 sm:grid-cols-2"><Skeleton className="h-40" /><Skeleton className="h-40" /></div>
+      ) : !data?.length ? (
+        <Empty icon={MapPin} title="No saved addresses" action={<Button onClick={() => setEditing({})}><Plus className="h-4 w-4" /> Add your first address</Button>}>
+          Save your home or office for faster checkout.
+        </Empty>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {data.map((a) => (
+            <div key={a._id} className="card flex flex-col p-6">
+              <div className="flex items-center justify-between">
+                <p className="flex items-center gap-2 font-display text-2xl"><MapPin className="h-5 w-5 text-brass" /> {a.label}</p>
+                {a.isDefault && <Badge tone="brass">Default</Badge>}
+              </div>
+              <p className="mt-3 flex-1 text-sm leading-relaxed text-muted">{addressText(a)}</p>
+              <div className="mt-5 flex flex-wrap gap-1 border-t border-line pt-4">
+                <Button size="sm" variant="ghost" onClick={() => setEditing(a)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
+                {!a.isDefault && <Button size="sm" variant="ghost" onClick={() => makeDefault(a)}><Star className="h-3.5 w-3.5" /> Make default</Button>}
+                <Button size="sm" variant="danger-ghost" className="ml-auto" onClick={() => setRemoving(a)}><Trash2 className="h-3.5 w-3.5" /> Remove</Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing?._id ? "Edit address" : "New address"}>
+        <div className="p-6">
+          {editing && <AddressForm initial={editing} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); reload({ quiet: true }); }} />}
+        </div>
+      </Modal>
+      <Modal open={!!removing} onClose={() => setRemoving(null)} title="Remove this address?" size="sm">
+        <div className="space-y-6 p-6">
+          <p className="text-sm text-muted">{removing && addressText(removing)}</p>
+          <div className="flex gap-3">
+            <Button variant="danger" loading={busy} onClick={remove} className="flex-1">Remove</Button>
+            <Button variant="outline" onClick={() => setRemoving(null)} className="flex-1">Keep</Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+export default function AddressPage() {
+  return (
+    <RequireRole>
+      <Addresses />
+    </RequireRole>
   );
 }

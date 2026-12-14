@@ -1,216 +1,107 @@
-"use client";
-
-import { useContext, useEffect, useState } from "react";
-import { AuthContext } from "@/context/AuthContext";
-import api from "@/utils/axios";
+import { useEffect, useState } from "react";
+import Head from "next/head";
+import Link from "next/link";
 import toast from "react-hot-toast";
-import { useRouter } from "next/router";
-import { motion } from "framer-motion";
+import { Package, MapPin, Bike, LayoutDashboard } from "lucide-react";
+import RequireRole from "@/components/layout/RequireRole";
+import { Button, Field } from "@/components/ui";
+import PasswordInput from "@/components/ui/PasswordInput";
+import { useAuth } from "@/context/AuthContext";
+import api from "@/lib/api";
+import { errorMessage } from "@/lib/format";
+import { APP_NAME } from "@/lib/config";
 
-export default function ProfilePage() {
-  const { user } = useContext(AuthContext);
-  const router = useRouter();
+const ROLE = { user: "Customer", admin: "Administrator", delivery: "Delivery rider" };
 
-  const [profile, setProfile] = useState(null);
-  const [loading, setLoading] = useState(true);
+function Profile() {
+  const { user, updateUser } = useAuth();
+  const [form, setForm] = useState({ name: "", number: "" });
+  const [pw, setPw] = useState({ currentPassword: "", newPassword: "" });
+  const [saving, setSaving] = useState(false);
+  const [changing, setChanging] = useState(false);
 
-  const API = process.env.NEXT_PUBLIC_API_URL;
-
-  // ✅ SAFE ROUTING HANDLING
   useEffect(() => {
-    if (!user) return;
-
-    if (user.role === "admin") {
-      toast.error("Admin profile is handled in dashboard");
-      router.replace("/admin");
-    }
-  }, [user, router]);
-
-  // ✅ FETCH PROFILE
-  useEffect(() => {
-    if (!user) return;
-
-    const fetchProfileData = async () => {
-      try {
-        const config = {
-          headers: {
-            Authorization: `Bearer ${user.token}`,
-          },
-        };
-
-        const res = await api.get(`${API}/api/auth/profile/`, config);
-        setProfile(res.data.user);
-      } catch (err) {
-        toast.error("Failed to load profile data");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchProfileData();
+    setForm({ name: user.name || "", number: String(user.number || "") });
   }, [user]);
 
-  // ✅ SAFE REDIRECT (NO RENDER-TIME ROUTING)
-  useEffect(() => {
-    if (user === null) {
-      router.replace("/login");
+  const save = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const { data } = await api.put("/api/auth/profile", form);
+      updateUser(data.user);
+      toast.success("Profile updated");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setSaving(false);
     }
-  }, [user, router]);
+  };
+  const changePassword = async (e) => {
+    e.preventDefault();
+    setChanging(true);
+    try {
+      await api.put("/api/auth/password", pw);
+      toast.success("Password changed");
+      setPw({ currentPassword: "", newPassword: "" });
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setChanging(false);
+    }
+  };
 
-  // ================= LOADING =================
-  if (loading || !user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-white dark:bg-[#0b0f19]">
-        <motion.div
-          animate={{ scale: [1, 1.1, 1] }}
-          transition={{ repeat: Infinity, duration: 1.2 }}
-          className="text-lg text-gray-700 dark:text-gray-300"
-        >
-          Loading profile...
-        </motion.div>
-      </div>
-    );
-  }
+  const shortcuts = [
+    user.role === "user" && { href: "/orders", icon: Package, label: "Orders", text: "Track and reorder" },
+    user.role === "admin" && { href: "/admin", icon: LayoutDashboard, label: "Dashboard", text: "Run the restaurant" },
+    user.role === "delivery" && { href: "/delivery", icon: Bike, label: "Rider app", text: "Today's deliveries" },
+    { href: "/address", icon: MapPin, label: "Addresses", text: "Saved places" },
+  ].filter(Boolean);
 
   return (
-    <main className="relative min-h-screen bg-white dark:bg-[#0b0f19] overflow-hidden">
+    <div className="container-x max-w-4xl py-12">
+      <Head><title>{`Account · ${APP_NAME}`}</title></Head>
+      <p className="eyebrow mb-3">{ROLE[user.role]}</p>
+      <h1 className="text-5xl sm:text-6xl">Hello, {user.name.split(" ")[0]}.</h1>
+      <p className="mt-2 text-sm text-muted">{user.email}</p>
 
-      {/* ================= BACKGROUND ================= */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute top-[-120px] left-[-120px] w-72 h-72 bg-orange-500/20 blur-3xl rounded-full" />
-        <div className="absolute bottom-[-120px] right-[-120px] w-72 h-72 bg-green-500/20 blur-3xl rounded-full" />
-      </div>
-
-      <div className="relative z-10 max-w-6xl mx-auto px-4 py-16 space-y-8">
-
-        {/* ================= PROFILE CARD ================= */}
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="
-            flex flex-col md:flex-row items-center md:items-start gap-6
-            p-8 rounded-3xl
-            border border-gray-200 dark:border-white/10
-            bg-white/70 dark:bg-white/[0.03]
-            backdrop-blur-2xl
-            shadow-xl
-          "
-        >
-          {/* Avatar */}
-          <div className="
-            w-24 h-24 md:w-28 md:h-28
-            rounded-full
-            flex items-center justify-center
-            text-3xl font-black text-white
-            bg-gradient-to-br from-orange-400 via-yellow-400 to-green-500
-            shadow-lg
-          ">
-            {profile?.name?.charAt(0)?.toUpperCase()}
-          </div>
-
-          {/* INFO */}
-          <div className="text-center md:text-left">
-            <h1 className="text-3xl font-black text-gray-900 dark:text-white">
-              {profile?.name}
-            </h1>
-
-            <p className="text-gray-600 dark:text-gray-400 mt-1">
-              {profile?.email}
-            </p>
-
-            <p className="text-gray-600 dark:text-gray-400">
-              {profile?.number}
-            </p>
-
-            <span className="
-              inline-block mt-3 px-3 py-1
-              text-xs font-medium
-              rounded-full
-              bg-orange-500/10 text-orange-500
-            ">
-              Customer Account
+      <div className="mt-10 grid gap-4 sm:grid-cols-2">
+        {shortcuts.map(({ href, icon: Icon, label, text }) => (
+          <Link key={href} href={href} className="card flex items-center gap-4 p-5 transition hover:shadow-soft">
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brass/12 text-brass"><Icon className="h-5 w-5" strokeWidth={1.7} /></span>
+            <span>
+              <span className="block font-semibold">{label}</span>
+              <span className="block text-xs text-muted">{text}</span>
             </span>
-          </div>
-        </motion.div>
-
-        {/* ================= ACTION CARDS ================= */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-
-          {/* ADDRESS */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="
-              p-6 rounded-3xl
-              border border-gray-200 dark:border-white/10
-              bg-white/70 dark:bg-white/[0.03]
-              backdrop-blur-2xl
-              hover:scale-[1.02]
-              transition
-            "
-          >
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-              🏠 Manage Addresses
-            </h2>
-
-            <p className="text-gray-600 dark:text-gray-400 mt-2 text-sm">
-              Add or update your delivery locations.
-            </p>
-
-            <button
-              onClick={() => router.push("/address")}
-              className="
-                mt-5 w-full
-                py-3 rounded-2xl
-                font-semibold text-white
-                bg-gradient-to-r from-orange-500 to-green-500
-                hover:scale-[1.02] active:scale-95
-                transition
-              "
-            >
-              Go to Address
-            </button>
-          </motion.div>
-
-          {/* ORDERS */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-            className="
-              p-6 rounded-3xl
-              border border-gray-200 dark:border-white/10
-              bg-white/70 dark:bg-white/[0.03]
-              backdrop-blur-2xl
-              hover:scale-[1.02]
-              transition
-            "
-          >
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-              📦 Manage Orders
-            </h2>
-
-            <p className="text-gray-600 dark:text-gray-400 mt-2 text-sm">
-              Track your food orders and history.
-            </p>
-
-            <button
-              onClick={() => router.push("/orders")}
-              className="
-                mt-5 w-full
-                py-3 rounded-2xl
-                font-semibold text-white
-                bg-gradient-to-r from-green-500 to-orange-500
-                hover:scale-[1.02] active:scale-95
-                transition
-              "
-            >
-              View Orders
-            </button>
-          </motion.div>
-        </div>
+          </Link>
+        ))}
       </div>
-    </main>
+
+      <div className="mt-10 grid gap-6 lg:grid-cols-2">
+        <form onSubmit={save} className="card space-y-5 p-6 sm:p-8">
+          <h2 className="text-3xl">Personal details</h2>
+          <Field label="Full name"><input className="field" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Field>
+          <Field label="Email" hint="Email can't be changed"><input className="field" value={user.email} disabled /></Field>
+          <Field label="Mobile number">
+            <input className="field" inputMode="numeric" value={form.number} onChange={(e) => setForm({ ...form, number: e.target.value.replace(/\D/g, "").slice(0, 10) })} required />
+          </Field>
+          <Button type="submit" loading={saving}>Save changes</Button>
+        </form>
+        <form onSubmit={changePassword} className="card space-y-5 p-6 sm:p-8">
+          <h2 className="text-3xl">Password</h2>
+          <Field label="Current password"><PasswordInput autoComplete="current-password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} required /></Field>
+          <Field label="New password" hint="At least 8 characters"><PasswordInput autoComplete="new-password" value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} required minLength={8} /></Field>
+          <Button type="submit" variant="outline" loading={changing}>Change password</Button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <RequireRole>
+      <Profile />
+    </RequireRole>
   );
 }

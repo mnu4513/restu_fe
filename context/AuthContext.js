@@ -1,82 +1,71 @@
-import { createContext, useState, useEffect } from "react";
-import api from "@/utils/axios";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import api, { SESSION_KEY } from "@/lib/api";
 
+const AuthContext = createContext(null);
 
-export const AuthContext = createContext();
-
-export const AuthProvider = ({ children }) => {
-  // undefined = not checked yet
-  // null = checked, no user
-  // object = logged-in user
-  const [user, setUser] = useState(undefined);
-  const [loading, setLoading] = useState(true);
-
-  const API = process.env.NEXT_PUBLIC_API_URL;
-
-  // ✅ Load user from localStorage on refresh
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem("user");
-      if (raw) {
-        setUser(JSON.parse(raw));
-      } else {
-        setUser(null);
-      }
-    } catch (err) {
-      console.error("Auth load error", err);
-      setUser(null);
-    } finally {
-      setLoading(false);
+const read = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+    if (saved?.token && saved?.user) return saved;
+    // Sessions saved by the previous version of the site: { ...user, token }.
+    const legacy = JSON.parse(localStorage.getItem("user") || "null");
+    if (legacy?.token) {
+      const { token, ...user } = legacy;
+      localStorage.removeItem("user");
+      return { token, user };
     }
+  } catch {}
+  return null;
+};
+
+export function AuthProvider({ children }) {
+  const [session, setSession] = useState(null);
+  const [ready, setReady] = useState(false);
+
+  const save = useCallback((next) => {
+    setSession(next);
+    if (next) localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+    else localStorage.removeItem(SESSION_KEY);
   }, []);
 
-  // ✅ Login function
-  const login = async (email, password) => {
-
-    
-    const { data } = await api.post(`${API}/api/auth/login`, {
-      email,
-      password,
-    });
-
-    setUser(data);
-    localStorage.setItem("user", JSON.stringify(data));
-    return data;
-  };
-
-  // ✅ Register function
-  const register = async (name, email, number, password) => {
-    const { data } = await api.post(`${API}/api/auth/register`, {
-      name,
-      email,
-      number,
-      password,
-    });
-
-    // setUser(data);
-    // localStorage.setItem("user", JSON.stringify(data));
-    return data;
-  };
-
-  // ✅ Logout
-  const logout = () => {
-    setUser(null);
-    localStorage.removeItem("user");
-
-    // optional: disconnect socket if you store one globally
-    if (window.__APP_SOCKET__) {
-      try {
-        window.__APP_SOCKET__.disconnect();
-      } catch {}
-      window.__APP_SOCKET__ = null;
+  useEffect(() => {
+    const saved = read();
+    setSession(saved);
+    setReady(true);
+    if (saved) {
+      // Refresh the profile (role or name may have changed since last visit).
+      api
+        .get("/api/auth/profile")
+        .then(({ data }) => save({ ...saved, user: data.user }))
+        .catch(() => {});
     }
+  }, [save]);
+
+  useEffect(() => {
+    const onUnauthorized = () => {
+      if (localStorage.getItem(SESSION_KEY)) save(null);
+    };
+    window.addEventListener("restu:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("restu:unauthorized", onUnauthorized);
+  }, [save]);
+
+  const login = async (email, password) => {
+    const { data } = await api.post("/api/auth/login", { email, password });
+    save({ token: data.token, user: data.user });
+    return data.user;
   };
+
+  const adopt = (data) => save({ token: data.token, user: data.user });
+  const updateUser = (user) => save({ ...session, user });
+  const logout = () => save(null);
 
   return (
     <AuthContext.Provider
-      value={{ user, setUser, login, register, logout, loading }}
+      value={{ user: session?.user || null, token: session?.token || null, ready, login, adopt, updateUser, logout }}
     >
       {children}
     </AuthContext.Provider>
   );
-};
+}
+
+export const useAuth = () => useContext(AuthContext);
