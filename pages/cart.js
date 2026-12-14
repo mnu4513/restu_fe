@@ -3,8 +3,8 @@ import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import toast from "react-hot-toast";
-import { Banknote, CreditCard, MapPin, Plus, ShoppingBag, Check, Trash2, Lock } from "lucide-react";
-import { Button, Img, QtyStepper, Modal, Empty, Skeleton } from "@/components/ui";
+import { Banknote, CreditCard, MapPin, Plus, ShoppingBag, Check, Trash2, Lock, Sparkles } from "lucide-react";
+import { Button, Img, QtyStepper, Modal, Empty, Skeleton, Toggle } from "@/components/ui";
 import AddressForm from "@/components/shop/AddressForm";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
@@ -13,6 +13,7 @@ import api from "@/lib/api";
 import { loadRazorpay } from "@/lib/razorpay";
 import { addressText, cx, errorMessage, money } from "@/lib/format";
 import { APP_NAME } from "@/lib/config";
+import { pointsLabel } from "@/lib/loyalty";
 
 function Step({ n, title, children, aside }) {
   return (
@@ -50,7 +51,7 @@ export default function Checkout() {
   const router = useRouter();
   const { user, ready } = useAuth();
   const { items, setQty, remove, clear, totals, loaded } = useCart();
-  const { pricing } = useMeta();
+  const { loyalty } = useMeta();
   const [addresses, setAddresses] = useState(null);
   const [addressId, setAddressId] = useState("");
   const [adding, setAdding] = useState(false);
@@ -58,6 +59,7 @@ export default function Checkout() {
   const [note, setNote] = useState("");
   const [quote, setQuote] = useState(null);
   const [placing, setPlacing] = useState(false);
+  const [usePoints, setUsePoints] = useState(true);
 
   const isCustomer = user?.role === "user";
   const payload = items.map((i) => ({ menuItem: i._id, quantity: i.quantity }));
@@ -75,13 +77,20 @@ export default function Checkout() {
   useEffect(() => {
     if (!items.length) return setQuote(null);
     const t = setTimeout(() => {
-      api.post("/api/order/quote", { items: payload }).then(({ data }) => setQuote({ ...data, error: null })).catch((err) => setQuote({ error: errorMessage(err) }));
+      api
+        .post("/api/order/quote", { items: payload, usePoints: isCustomer && usePoints })
+        .then(({ data }) => setQuote({ ...data, error: null }))
+        .catch((err) => setQuote({ error: errorMessage(err) }));
     }, 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cartKey]);
+  }, [cartKey, usePoints, isCustomer]);
 
-  const bill = quote && !quote.error ? quote : { subtotal: totals.subtotal, deliveryFee: totals.deliveryFee, tax: totals.tax, totalPrice: totals.total };
+  const bill = quote && !quote.error
+    ? quote
+    : { subtotal: totals.subtotal, deliveryFee: totals.deliveryFee, tax: totals.tax, pointsRedeemed: 0, totalPrice: totals.total, pointsToEarn: totals.pointsToEarn };
+  const points = quote?.points;
+  const spendPoints = isCustomer && usePoints && bill.pointsRedeemed > 0;
 
   const finish = (order) => {
     clear();
@@ -91,7 +100,7 @@ export default function Checkout() {
   const payOnline = async () => {
     const ok = await loadRazorpay();
     if (!ok) throw new Error("Couldn't load the payment window. Check your connection");
-    const { data: rp } = await api.post("/api/payment/create-order", { items: payload });
+    const { data: rp } = await api.post("/api/payment/create-order", { items: payload, usePoints: spendPoints });
     await new Promise((resolve, reject) => {
       const checkout = new window.Razorpay({
         key: rp.key,
@@ -123,7 +132,7 @@ export default function Checkout() {
     setPlacing(true);
     try {
       if (method === "cod") {
-        const { data } = await api.post("/api/order", { items: payload, addressId, note });
+        const { data } = await api.post("/api/order", { items: payload, addressId, note, usePoints: spendPoints });
         finish(data.order);
       } else {
         await payOnline();
@@ -232,11 +241,27 @@ export default function Checkout() {
                 </li>
               ))}
             </ul>
+            {points?.balance > 0 && (
+              <div className="border-t border-line px-6 py-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="flex items-center gap-1.5 text-sm font-semibold"><Sparkles className="h-4 w-4 text-brass" /> {pointsLabel(points.balance)} available</p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {points.maxRedeemable > 0
+                        ? `Use ${points.maxRedeemable} to save ${money(points.maxRedeemable)}${points.maxRedeemable < points.balance ? ` (up to ${loyalty.maxRedeemPercent}% of your items)` : ""}`
+                        : "Add a little more to your bag to use them"}
+                    </p>
+                  </div>
+                  <Toggle checked={usePoints && points.maxRedeemable > 0} disabled={!points.maxRedeemable} onChange={setUsePoints} />
+                </div>
+              </div>
+            )}
             <dl className="space-y-2.5 border-t border-line px-6 py-5 text-sm">
               <div className="flex justify-between"><dt className="text-muted">Subtotal</dt><dd className="tabular-nums">{money(bill.subtotal)}</dd></div>
               {totals.savings > 0 && <div className="flex justify-between text-ok"><dt>You save</dt><dd className="tabular-nums">−{money(totals.savings)}</dd></div>}
               <div className="flex justify-between"><dt className="text-muted">Delivery</dt><dd className="tabular-nums">{bill.deliveryFee ? money(bill.deliveryFee) : <span className="font-semibold text-ok">Free</span>}</dd></div>
-              <div className="flex justify-between"><dt className="text-muted">Taxes ({pricing.taxPercent}%)</dt><dd className="tabular-nums">{money(bill.tax)}</dd></div>
+              {bill.tax > 0 && <div className="flex justify-between"><dt className="text-muted">Taxes</dt><dd className="tabular-nums">{money(bill.tax)}</dd></div>}
+              {bill.pointsRedeemed > 0 && <div className="flex justify-between text-ok"><dt>Loyalty points</dt><dd className="tabular-nums">−{money(bill.pointsRedeemed)}</dd></div>}
               <div className="flex items-baseline justify-between border-t border-line pt-4">
                 <dt className="font-semibold">Total</dt>
                 <dd className="font-display text-3xl tabular-nums">{money(bill.totalPrice)}</dd>
@@ -247,7 +272,20 @@ export default function Checkout() {
               <Button size="lg" className="w-full" loading={placing} disabled={!isCustomer || !addressId || !!quote?.error} onClick={placeOrder}>
                 {method === "cod" ? "Place order" : <><Lock className="h-4 w-4" /> Pay {money(bill.totalPrice)}</>}
               </Button>
-              {totals.toFreeDelivery > 0 && <p className="mt-3 text-center text-xs text-muted">Add {money(totals.toFreeDelivery)} more for free delivery.</p>}
+              {bill.pointsToEarn > 0 ? (
+                <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-ok">
+                  <Sparkles className="h-3.5 w-3.5" /> You&apos;ll earn {pointsLabel(bill.pointsToEarn)} (worth {money(bill.pointsToEarn)}) on delivery
+                </p>
+              ) : (
+                totals.toEarnPoints > 0 && (
+                  <p className="mt-3 text-center text-xs text-muted">
+                    Add {money(totals.toEarnPoints)} more for free delivery and up to {loyalty.earnPercent.food}% back in points.
+                  </p>
+                )
+              )}
+              {totals.toFreeDelivery > 0 && totals.toFreeDelivery !== totals.toEarnPoints && (
+                <p className="mt-2 text-center text-xs text-muted">Add {money(totals.toFreeDelivery)} more for free delivery.</p>
+              )}
             </div>
           </aside>
         </div>

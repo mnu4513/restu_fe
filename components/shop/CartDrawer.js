@@ -4,6 +4,7 @@ import { ShoppingBag, Trash2, Truck } from "lucide-react";
 import { Button, Drawer, Img, QtyStepper, Empty } from "@/components/ui";
 import { useCart } from "@/context/CartContext";
 import { useMeta } from "@/context/MetaContext";
+import { pointsLabel } from "@/lib/loyalty";
 import { money } from "@/lib/format";
 
 export default function CartDrawer() {
@@ -64,9 +65,12 @@ export default function CartDrawer() {
               {totals.toFreeDelivery > 0 ? (
                 <span>
                   You&apos;re <b>{money(totals.toFreeDelivery)}</b> away from free delivery
+                  {totals.toEarnPoints === totals.toFreeDelivery && " and loyalty points"}
                 </span>
               ) : (
-                <span className="font-semibold text-ok">Your order qualifies for free delivery</span>
+                <span className="font-semibold text-ok">
+                  Free delivery{totals.pointsToEarn > 0 && ` · earn ${pointsLabel(totals.pointsToEarn)}`}
+                </span>
               )}
             </div>
             <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-line">

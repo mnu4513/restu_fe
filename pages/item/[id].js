@@ -3,7 +3,7 @@ import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import toast from "react-hot-toast";
-import { ChevronRight, Clock, Package, ShoppingBag, Truck, ShieldCheck } from "lucide-react";
+import { ChevronRight, Clock, Package, ShoppingBag, Truck, ShieldCheck, Sparkles } from "lucide-react";
 import { Button, Img, Price, QtyStepper, VegMark, Badge, PageLoader, Empty } from "@/components/ui";
 import { ProductGrid } from "@/components/shop/ProductCard";
 import { useCart } from "@/context/CartContext";
@@ -11,6 +11,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useMeta, subCategoryLabel } from "@/context/MetaContext";
 import useFetch from "@/lib/useFetch";
 import { cx, finalPrice, money } from "@/lib/format";
+import { percentFor } from "@/lib/loyalty";
 import { APP_NAME } from "@/lib/config";
 
 export default function ItemPage() {
@@ -105,7 +106,7 @@ export default function ItemPage() {
             </div>
             <p className="mt-6 whitespace-pre-line text-[15px] leading-relaxed text-muted">{item.description}</p>
 
-            <dl className="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line text-sm">
+            <dl className="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line text-sm sm:grid-cols-3">
               <div className="bg-surface p-4">
                 <dt className="label !mb-1">{isFood ? "Ready in" : "Pack size"}</dt>
                 <dd className="flex items-center gap-1.5 font-semibold">
@@ -115,7 +116,13 @@ export default function ItemPage() {
               <div className="bg-surface p-4">
                 <dt className="label !mb-1">Delivery</dt>
                 <dd className="flex items-center gap-1.5 font-semibold">
-                  <Truck className="h-4 w-4 text-brass" /> Free over {money(meta.pricing.freeDeliveryAbove)}
+                  <Truck className="h-4 w-4 text-brass" /> Free from {money(meta.pricing.freeDeliveryAbove)}
+                </dd>
+              </div>
+              <div className="col-span-2 bg-surface p-4 sm:col-span-1">
+                <dt className="label !mb-1">Rewards</dt>
+                <dd className="flex items-center gap-1.5 font-semibold">
+                  <Sparkles className="h-4 w-4 text-brass" /> {percentFor(item.category, meta.loyalty)}% back in points
                 </dd>
               </div>
             </dl>

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { motion } from "framer-motion";
 import toast from "react-hot-toast";
-import { ArrowLeft, Bike, CheckCircle2, Download, MapPin, Phone, RotateCcw, Package } from "lucide-react";
+import { ArrowLeft, Bike, CheckCircle2, Download, MapPin, Phone, RotateCcw, Package, Sparkles } from "lucide-react";
 import RequireRole from "@/components/layout/RequireRole";
 import { Button, Empty, Modal, PageLoader } from "@/components/ui";
 import StatusPill from "@/components/ui/StatusPill";
@@ -16,7 +16,7 @@ import { useSocketEvents } from "@/context/SocketContext";
 import { useCart } from "@/context/CartContext";
 import { useMeta } from "@/context/MetaContext";
 import { ACTIVE_STATUSES, openInvoice, paymentTone, reorder, secondsLeftToCancel } from "@/lib/orders";
-import { addressText, dateTime, errorMessage, shortId } from "@/lib/format";
+import { addressText, dateTime, errorMessage, money, shortId } from "@/lib/format";
 import { APP_NAME } from "@/lib/config";
 
 function CancelButton({ order, onCancelled }) {
@@ -164,6 +164,24 @@ function OrderDetail() {
             <p className="label">Delivering to</p>
             <p className="flex gap-2 text-sm leading-relaxed"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brass" /> <span><b>{a.label}</b> · {addressText(a)}</span></p>
           </section>
+          {(order.pointsEarned > 0 || order.pointsRedeemed > 0) && (
+            <section className="card border-forest/25 bg-forest/5 p-6">
+              <p className="label flex items-center gap-1.5"><Sparkles className="h-3.5 w-3.5 text-forest" /> Loyalty points</p>
+              {order.pointsRedeemed > 0 && (
+                <p className="text-sm">
+                  {order.status === "Cancelled" ? `${order.pointsRedeemed} points used here are back in your account.` : `You used ${order.pointsRedeemed} points (−${money(order.pointsRedeemed)}).`}
+                </p>
+              )}
+              {order.pointsEarned > 0 && order.status !== "Cancelled" && (
+                <p className="mt-1 text-sm">
+                  {order.status === "Delivered"
+                    ? <><b className="text-forest">{order.pointsEarned} points</b> added to your account.</>
+                    : <>You&apos;ll earn <b className="text-forest">{order.pointsEarned} points</b> when this order is delivered.</>}
+                </p>
+              )}
+              <Link href="/rewards" className="mt-3 inline-block text-[13px] font-semibold text-brass hover:underline">View your rewards</Link>
+            </section>
+          )}
           <section className="card p-6">
             <p className="label">Payment</p>
             <p className="text-sm">{order.paymentMethod === "cod" ? "Cash on delivery" : "Paid online"} · <span className={paymentTone(order.paymentInfo?.status)}>{order.paymentInfo?.status || "Paid"}</span></p>

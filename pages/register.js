@@ -8,12 +8,14 @@ import { Button, Field } from "@/components/ui";
 import PasswordInput from "@/components/ui/PasswordInput";
 import OtpInput from "@/components/ui/OtpInput";
 import { useAuth } from "@/context/AuthContext";
+import { useMeta } from "@/context/MetaContext";
 import api from "@/lib/api";
 import { errorMessage, safeNext } from "@/lib/format";
 
 export default function Register() {
   const router = useRouter();
   const { adopt, user, ready } = useAuth();
+  const { loyalty } = useMeta();
   const [step, setStep] = useState("details");
   const [form, setForm] = useState({ name: "", email: "", number: "", password: "" });
   const [otp, setOtp] = useState("");
@@ -62,7 +64,13 @@ export default function Register() {
       const { data } = await api.post("/api/auth/register", { ...form, name: form.name.trim(), email: form.email.trim(), verificationToken: v.verificationToken });
       setStep("done");
       adopt(data);
-      toast.success(`Welcome to the table, ${data.user.name.split(" ")[0]}`);
+      const first = data.user.name.split(" ")[0];
+      toast.success(
+        data.welcomeBonus
+          ? `Welcome, ${first}! ${data.welcomeBonus.points} bonus points (₹${data.welcomeBonus.points}) are waiting in your account`
+          : `Welcome to the table, ${first}`,
+        { duration: 6000 }
+      );
       router.replace(safeNext(router.query.next) || "/food");
     } catch (err) {
       setError(errorMessage(err));
@@ -91,7 +99,7 @@ export default function Register() {
   }
 
   return (
-    <AuthShell title="Create account" eyebrow="Join us" heading="Pull up a chair." sub="Create an account to order from the kitchen and the pantry." image="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=1600&q=80&auto=format&fit=crop">
+    <AuthShell title="Create account" eyebrow="Join us" heading="Pull up a chair." sub={`Create an account to order from the kitchen and the pantry, and get ${loyalty.welcomeBonus} bonus points (₹${loyalty.welcomeBonus}) to use within ${loyalty.welcomeValidDays} days.`} image="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=1600&q=80&auto=format&fit=crop">
       <form onSubmit={sendCode} className="space-y-5">
         <Field label="Full name">
           <input className="field" autoComplete="name" value={form.name} onChange={set("name")} required minLength={2} maxLength={40} autoFocus />

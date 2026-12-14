@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import toast from "react-hot-toast";
-import { Search, Users } from "lucide-react";
+import { Search, Sparkles, Users } from "lucide-react";
 import { AdminHeader } from "@/components/layout/AdminLayout";
-import { Empty, Skeleton, Toggle, Badge } from "@/components/ui";
+import { Empty, Skeleton, Toggle, Badge, Button, Field, Modal } from "@/components/ui";
 import useFetch from "@/lib/useFetch";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -18,6 +18,80 @@ const ROLES = [
   ["admin", "Admins"],
 ];
 
+const day = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
+function PointsPanel({ user, onClose, onChange }) {
+  const [data, setData] = useState(null);
+  const [points, setPoints] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    setData(null);
+    setPoints("");
+    setNote("");
+    api.get(`/api/admin/users/${user._id}/points`).then(({ data }) => setData(data)).catch((err) => toast.error(errorMessage(err)));
+  }, [user]);
+
+  const submit = async (sign) => {
+    const n = Math.abs(parseInt(points, 10));
+    if (!n) return toast.error("Enter a number of points");
+    setBusy(true);
+    try {
+      const { data: next } = await api.post(`/api/admin/users/${user._id}/points`, { points: sign * n, note });
+      setData(next);
+      onChange(user._id, next.balance);
+      setPoints("");
+      setNote("");
+      toast.success(sign > 0 ? `Added ${n} points for ${user.name}` : `Removed points from ${user.name}`);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal open={!!user} onClose={onClose} title={user ? `${user.name}'s points` : ""}>
+      <div className="space-y-6 p-6">
+        {!data ? (
+          <Skeleton className="h-24" />
+        ) : (
+          <>
+            <div className="flex items-end justify-between rounded-2xl bg-sunken p-5">
+              <div>
+                <p className="label !mb-1">Balance</p>
+                <p className="font-display text-5xl tabular-nums">{data.balance}</p>
+              </div>
+              {data.nextExpiry && <p className="text-right text-xs text-muted">{data.nextExpiry.points} expire on<br />{day(data.nextExpiry.at)}</p>}
+            </div>
+            {data.history.length > 0 && (
+              <ul className="max-h-56 divide-y divide-line overflow-y-auto text-[13px]">
+                {data.history.slice(0, 20).map((h) => (
+                  <li key={h._id} className="flex items-center justify-between gap-3 py-2.5">
+                    <span className="min-w-0 truncate">{h.label}<span className="text-muted"> · {day(h.at)}{h.expired ? ` · ${h.expired} expired` : ""}</span></span>
+                    <span className={cx("tabular-nums font-semibold", h.points > 0 ? "text-forest" : "")}>{h.points > 0 ? "+" : "−"}{Math.abs(h.points)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+        <div className="grid gap-3 border-t border-line pt-5 sm:grid-cols-[120px_1fr]">
+          <Field label="Points"><input className="field" inputMode="numeric" value={points} onChange={(e) => setPoints(e.target.value.replace(/\D/g, "").slice(0, 5))} placeholder="50" /></Field>
+          <Field label="Reason (shown to the customer)"><input className="field" value={note} onChange={(e) => setNote(e.target.value.slice(0, 120))} placeholder="Sorry about the late delivery" /></Field>
+        </div>
+        <div className="flex gap-3">
+          <Button className="flex-1" loading={busy} onClick={() => submit(1)}>Add points</Button>
+          <Button variant="outline" loading={busy} disabled={!data?.balance} onClick={() => submit(-1)}>Remove</Button>
+        </div>
+        <p className="text-xs text-muted">Added points are valid for 15 days. Removing takes points that expire soonest first.</p>
+      </div>
+    </Modal>
+  );
+}
+
 export default function AdminUsers() {
   const router = useRouter();
   const { user: me } = useAuth();
@@ -29,6 +103,7 @@ export default function AdminUsers() {
     return () => clearTimeout(t);
   }, [q]);
   const { data, setData, loading } = useFetch(router.isReady ? `/api/admin/users?role=${role}&q=${encodeURIComponent(search)}` : null);
+  const [pointsFor, setPointsFor] = useState(null);
   const users = data?.users || [];
 
   const update = async (u, patch, message) => {
@@ -63,14 +138,14 @@ export default function AdminUsers() {
         <Empty icon={Users} title="No one here yet" />
       ) : (
         <div className="card overflow-hidden">
-          <div className="hidden grid-cols-[1.4fr_1fr_140px_120px_90px] gap-4 border-b border-line bg-sunken/50 px-5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted lg:grid">
-            <span>Person</span><span>Contact</span><span>Role</span><span>Orders</span><span>Active</span>
+          <div className="hidden grid-cols-[1.4fr_1fr_130px_110px_90px_70px] gap-4 border-b border-line bg-sunken/50 px-5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted lg:grid">
+            <span>Person</span><span>Contact</span><span>Role</span><span>Orders</span><span>Points</span><span>Active</span>
           </div>
           <ul className="divide-y divide-line">
             {users.map((u) => {
               const self = u._id === me?._id;
               return (
-                <li key={u._id} className={cx("grid grid-cols-1 gap-3 px-5 py-4 lg:grid-cols-[1.4fr_1fr_140px_120px_90px] lg:items-center lg:gap-4", u.isActive === false && "opacity-60")}>
+                <li key={u._id} className={cx("grid grid-cols-1 gap-3 px-5 py-4 lg:grid-cols-[1.4fr_1fr_130px_110px_90px_70px] lg:items-center lg:gap-4", u.isActive === false && "opacity-60")}>
                   <div className="flex items-center gap-3">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brass/12 font-display text-lg text-brass">{u.name?.[0]?.toUpperCase()}</span>
                     <div className="min-w-0">
@@ -88,6 +163,13 @@ export default function AdminUsers() {
                     <option value="admin">Admin</option>
                   </select>
                   <p className="text-[13px] tabular-nums">{u.orders} · <span className="text-muted">{money(u.spent, { decimals: 0 })}</span></p>
+                  {u.role === "user" ? (
+                    <button onClick={() => setPointsFor(u)} className="inline-flex w-fit items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-[13px] font-semibold tabular-nums transition hover:border-ink/30" aria-label={`Points for ${u.name}`}>
+                      <Sparkles className="h-3.5 w-3.5 text-brass" /> {u.points || 0}
+                    </button>
+                  ) : (
+                    <span className="hidden text-[13px] text-muted lg:block">—</span>
+                  )}
                   <Toggle disabled={self} checked={u.isActive !== false} onChange={(v) => update(u, { isActive: v }, v ? `${u.name} can sign in again` : `${u.name}'s account is disabled`)} />
                 </li>
               );
@@ -95,6 +177,11 @@ export default function AdminUsers() {
           </ul>
         </div>
       )}
+      <PointsPanel
+        user={pointsFor}
+        onClose={() => setPointsFor(null)}
+        onChange={(id, balance) => setData((d) => ({ ...d, users: d.users.map((x) => (x._id === id ? { ...x, points: balance } : x)) }))}
+      />
     </>
   );
 }

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { finalPrice } from "@/lib/format";
 import { useMeta } from "./MetaContext";
+import { pointsFor } from "@/lib/loyalty";
 
 const CartContext = createContext(null);
 const KEY = "restu.bag";
@@ -19,7 +20,7 @@ const slim = (item) => ({
 });
 
 export function CartProvider({ children }) {
-  const { pricing } = useMeta();
+  const { pricing, loyalty } = useMeta();
   const [items, setItems] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState(false);
@@ -85,8 +86,10 @@ export function CartProvider({ children }) {
       total: Math.round((subtotal + deliveryFee + tax) * 100) / 100,
       toFreeDelivery: Math.max(0, pricing.freeDeliveryAbove - subtotal),
       belowMinimum: subtotal > 0 && subtotal < pricing.minOrder,
+      pointsToEarn: pointsFor(items, loyalty),
+      toEarnPoints: loyalty ? Math.max(0, loyalty.earnAbove - subtotal) : 0,
     };
-  }, [items, pricing]);
+  }, [items, pricing, loyalty]);
 
   return (
     <CartContext.Provider value={{ items, add, setQty, remove, clear, qtyOf, totals, loaded, open, setOpen }}>

@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { AnimatePresence, motion } from "framer-motion";
-import { ShoppingBag, User, Menu as MenuIcon, X, Package, MapPin, LogOut, LayoutDashboard, Bike, Settings } from "lucide-react";
+import { ShoppingBag, User, Menu as MenuIcon, X, Package, MapPin, LogOut, LayoutDashboard, Bike, Settings, Sparkles } from "lucide-react";
 import Brand from "./Brand";
 import ThemeToggle from "./ThemeToggle";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useMeta } from "@/context/MetaContext";
 import { cx, money } from "@/lib/format";
+import api from "@/lib/api";
 
 const LINKS = [
   { href: "/food", label: "The Menu" },
@@ -29,6 +30,13 @@ function AccountMenu({ light }) {
   }, []);
   useEffect(() => setOpen(false), [router.asPath]);
 
+  // Refresh the points balance each time a customer opens the menu.
+  const [points, setPoints] = useState(null);
+  useEffect(() => {
+    if (!open || user?.role !== "user") return;
+    api.get("/api/rewards").then(({ data }) => setPoints(data.balance)).catch(() => {});
+  }, [open, user?.role]);
+
   if (!user) {
     return (
       <Link href={`/login?next=${encodeURIComponent(router.asPath)}`} className={cx("hidden h-10 items-center rounded-full px-4 text-[13px] font-semibold tracking-wide transition sm:inline-flex", light ? "hover:bg-white/10" : "hover:bg-ink/5")}>
@@ -41,6 +49,7 @@ function AccountMenu({ light }) {
     user.role === "admin" && { href: "/admin", label: "Admin dashboard", icon: LayoutDashboard },
     user.role === "delivery" && { href: "/delivery", label: "Rider app", icon: Bike },
     user.role === "user" && { href: "/orders", label: "My orders", icon: Package },
+    user.role === "user" && { href: "/rewards", label: "Rewards", icon: Sparkles, badge: points != null ? `${points} pts` : null },
     { href: "/address", label: "Addresses", icon: MapPin },
     { href: "/profile", label: "Account settings", icon: Settings },
   ].filter(Boolean);
@@ -68,9 +77,10 @@ function AccountMenu({ light }) {
               <p className="truncate text-xs text-muted">{user.email}</p>
             </div>
             <div className="p-1.5">
-              {items.map(({ href, label, icon: Icon }) => (
+              {items.map(({ href, label, icon: Icon, badge }) => (
                 <Link key={href} href={href} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition hover:bg-sunken">
                   <Icon className="h-4 w-4 text-muted" strokeWidth={1.7} /> {label}
+                  {badge && <span className="ml-auto rounded-full bg-forest/10 px-2 py-0.5 text-[11px] font-semibold text-forest">{badge}</span>}
                 </Link>
               ))}
               <button
@@ -94,7 +104,7 @@ export default function Navbar() {
   const router = useRouter();
   const { totals, setOpen } = useCart();
   const { user } = useAuth();
-  const { pricing } = useMeta();
+  const { pricing, loyalty } = useMeta();
   const [scrolled, setScrolled] = useState(false);
   const [mobile, setMobile] = useState(false);
   const overHero = router.pathname === "/";
@@ -114,7 +124,8 @@ export default function Navbar() {
     <>
       <div className="bg-ink text-bg">
         <p className="container-x py-2 text-center text-[10px] font-medium tracking-[0.1em] sm:text-[11px] sm:tracking-[0.14em]">
-          COMPLIMENTARY DELIVERY ON ORDERS ABOVE {money(pricing.freeDeliveryAbove)}
+          FREE DELIVERY FROM {money(pricing.freeDeliveryAbove)}
+          {loyalty && <span className="hidden sm:inline"> · EARN UP TO {loyalty.earnPercent.food}% BACK IN POINTS</span>}
         </p>
       </div>
       <header

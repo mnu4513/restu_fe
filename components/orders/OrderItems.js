@@ -26,14 +26,15 @@ export function OrderBill({ order }) {
     ? [
         ["Subtotal", money(order.subtotal)],
         ["Delivery", order.deliveryFee ? money(order.deliveryFee) : "Free"],
-        ["Taxes", money(order.tax)],
+        ...(order.tax ? [["Taxes", money(order.tax)]] : []),
+        ...(order.pointsRedeemed ? [["Loyalty points", `−${money(order.pointsRedeemed)}`, "text-ok"]] : []),
       ]
     : [];
   return (
     <dl className="space-y-2 text-sm">
-      {rows.map(([k, v]) => (
-        <div key={k} className="flex justify-between">
-          <dt className="text-muted">{k}</dt>
+      {rows.map(([k, v, tone]) => (
+        <div key={k} className={tone ? `flex justify-between ${tone}` : "flex justify-between"}>
+          <dt className={tone ? "" : "text-muted"}>{k}</dt>
           <dd className="tabular-nums">{v}</dd>
         </div>
       ))}

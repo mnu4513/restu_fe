@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowRight, ChefHat, Truck, Radio, Leaf } from "lucide-react";
+import { ArrowRight, ChefHat, Truck, Radio, Leaf, Gift, Sparkles, Clock } from "lucide-react";
 import { Button, Img, SectionTitle } from "@/components/ui";
 import { ProductGrid } from "@/components/shop/ProductCard";
 import useFetch from "@/lib/useFetch";
 import { useMeta } from "@/context/MetaContext";
 import { money } from "@/lib/format";
+import { useAuth } from "@/context/AuthContext";
 
 const u = (id, w = 1600) => `https://images.unsplash.com/photo-${id}?w=${w}&q=80&auto=format&fit=crop`;
 
@@ -54,8 +55,8 @@ function Hero() {
       <div className="absolute inset-x-0 bottom-0 border-t border-white/15 bg-black/25 backdrop-blur-md">
         <div className="container-x grid grid-cols-3 divide-x divide-white/15 text-center text-[11px] font-medium uppercase tracking-[0.14em] text-white/80 sm:text-xs">
           <p className="py-4">Cooked to order</p>
-          <p className="py-4">Free delivery over {money(pricing.freeDeliveryAbove)}</p>
-          <p className="py-4">Live order tracking</p>
+          <p className="py-4">Free delivery from {money(pricing.freeDeliveryAbove)}</p>
+          <p className="py-4">Points on every order</p>
         </div>
       </div>
     </section>
@@ -184,6 +185,42 @@ function Steps() {
   );
 }
 
+function RewardsBand() {
+  const { loyalty, pricing } = useMeta();
+  const { user } = useAuth();
+  const facts = [
+    [Sparkles, `${loyalty.earnPercent.food}% back on food, ${loyalty.earnPercent.store}% on the pantry`, `On orders of ${money(loyalty.earnAbove)} or more, credited the moment your order is delivered.`],
+    [Gift, `${money(loyalty.welcomeBonus)} to start`, `New accounts get ${loyalty.welcomeBonus} points, valid for ${loyalty.welcomeValidDays} days. 1 point is ₹1.`],
+    [Clock, "Spend them at checkout", `Points last ${loyalty.earnValidDays} days and can pay for up to ${loyalty.maxRedeemPercent}% of your items. Delivery is free from ${money(pricing.freeDeliveryAbove)}.`],
+  ];
+  return (
+    <section className="container-x pb-24">
+      <motion.div {...fade} className="grid gap-10 rounded-[32px] border border-line bg-surface p-8 sm:p-12 lg:grid-cols-[0.9fr_1.4fr] lg:items-center">
+        <div>
+          <p className="eyebrow mb-4">Restu Rewards</p>
+          <h2 className="text-5xl leading-[1.02]">Every meal brings the next one closer.</h2>
+          <div className="mt-8">
+            {user?.role === "user" ? (
+              <Button href="/rewards" variant="outline">See your points <ArrowRight className="h-4 w-4" /></Button>
+            ) : !user ? (
+              <Button href="/register">Join and get {money(loyalty.welcomeBonus)} <ArrowRight className="h-4 w-4" /></Button>
+            ) : null}
+          </div>
+        </div>
+        <div className="grid gap-px overflow-hidden rounded-3xl border border-line bg-line sm:grid-cols-3">
+          {facts.map(([Icon, title, text]) => (
+            <div key={title} className="bg-bg p-6">
+              <Icon className="h-6 w-6 text-brass" strokeWidth={1.4} />
+              <p className="mt-5 font-display text-2xl leading-tight">{title}</p>
+              <p className="mt-2 text-[13px] leading-relaxed text-muted">{text}</p>
+            </div>
+          ))}
+        </div>
+      </motion.div>
+    </section>
+  );
+}
+
 function Closing() {
   return (
     <section className="container-x">
@@ -216,6 +253,7 @@ export default function Home() {
       <Story />
       <Featured category="store" eyebrow="The pantry" title="Staff picks" text="Ingredients we use in our own kitchen, now on your shelf." href="/store" cta="Shop pantry" />
       <Steps />
+      <RewardsBand />
       <Closing />
     </>
   );
