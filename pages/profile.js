@@ -80,10 +80,10 @@ function Profile() {
       <div className="mt-10 grid gap-6 lg:grid-cols-2">
         <form onSubmit={save} className="card space-y-5 p-6 sm:p-8">
           <h2 className="text-3xl">Personal details</h2>
-          <Field label="Full name"><input className="field" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Field>
+          <Field label="Full name"><input className="field" autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Field>
           <Field label="Email" hint="Email can't be changed"><input className="field" value={user.email} disabled /></Field>
           <Field label="Mobile number">
-            <input className="field" inputMode="numeric" value={form.number} onChange={(e) => setForm({ ...form, number: e.target.value.replace(/\D/g, "").slice(0, 10) })} required />
+            <input className="field" inputMode="numeric" autoComplete="tel-national" value={form.number} onChange={(e) => setForm({ ...form, number: e.target.value.replace(/\D/g, "").slice(0, 10) })} required />
           </Field>
           <Button type="submit" loading={saving}>Save changes</Button>
         </form>

@@ -15,7 +15,7 @@ import api from "@/lib/api";
 import { useSocketEvents } from "@/context/SocketContext";
 import { useCart } from "@/context/CartContext";
 import { useMeta } from "@/context/MetaContext";
-import { openInvoice, reorder, secondsLeftToCancel } from "@/lib/orders";
+import { ACTIVE_STATUSES, openInvoice, reorder, secondsLeftToCancel } from "@/lib/orders";
 import { addressText, dateTime, errorMessage, shortId } from "@/lib/format";
 import { APP_NAME } from "@/lib/config";
 
@@ -100,12 +100,12 @@ function OrderDetail() {
         <ArrowLeft className="h-4 w-4" /> All orders
       </Link>
 
-      {placed && (
+      {placed && ACTIVE_STATUSES.includes(order.status) && (
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="mb-8 flex items-start gap-4 rounded-2xl bg-forest px-6 py-5 text-white">
           <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-[#cde3d4]" />
           <div>
             <p className="font-display text-2xl">Thank you! Your order is in.</p>
-            <p className="mt-1 text-sm text-white/80">We&apos;ve emailed your receipt. This page updates live as the kitchen works on it.</p>
+            <p className="mt-1 text-sm text-white/80">This page updates live as the kitchen works on it, and your invoice is ready to download.</p>
           </div>
         </motion.div>
       )}

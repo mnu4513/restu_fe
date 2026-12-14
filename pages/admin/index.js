@@ -66,13 +66,13 @@ export default function AdminHome() {
             {pipeline.map((st) => (
               <Link key={st} href={`/admin/orders?status=${encodeURIComponent(st)}`} className="flex items-center justify-between rounded-xl border border-line px-4 py-3 transition hover:bg-sunken">
                 <StatusPill status={st} />
-                <span className="font-display text-2xl tabular-nums">{s.statusCounts?.[st] ?? 0}</span>
+                <span className="font-display text-2xl tabular-nums">{loading ? "–" : s.statusCounts?.[st] ?? 0}</span>
               </Link>
             ))}
           </div>
           <div className="mt-6 grid grid-cols-2 gap-3 text-center text-xs text-muted">
-            <div className="rounded-xl bg-sunken p-3"><p className="font-display text-2xl text-ink">{s.statusCounts?.Delivered ?? 0}</p>Delivered, all time</div>
-            <div className="rounded-xl bg-sunken p-3"><p className="font-display text-2xl text-ink">{s.statusCounts?.Cancelled ?? 0}</p>Cancelled, all time</div>
+            <div className="rounded-xl bg-sunken p-3"><p className="font-display text-2xl text-ink">{loading ? "–" : s.statusCounts?.Delivered ?? 0}</p>Delivered, all time</div>
+            <div className="rounded-xl bg-sunken p-3"><p className="font-display text-2xl text-ink">{loading ? "–" : s.statusCounts?.Cancelled ?? 0}</p>Cancelled, all time</div>
           </div>
         </section>
       </div>
@@ -103,7 +103,9 @@ export default function AdminHome() {
         </section>
         <section className="card p-6">
           <p className="label">Best sellers, last 30 days</p>
-          {(s.topItems || []).length === 0 ? (
+          {loading ? (
+            <div className="mt-4 space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-10" />)}</div>
+          ) : (s.topItems || []).length === 0 ? (
             <p className="py-8 text-center text-sm text-muted">Not enough orders yet.</p>
           ) : (
             <ol className="mt-4 space-y-3">
@@ -118,8 +120,8 @@ export default function AdminHome() {
             </ol>
           )}
           <div className="mt-6 grid grid-cols-2 gap-3 border-t border-line pt-5">
-            <Link href="/admin/menu" className="flex items-center gap-2 rounded-xl border border-line px-3 py-3 text-xs font-semibold hover:bg-sunken"><UtensilsCrossed className="h-4 w-4 text-brass" /> {(s.menu?.food?.total || 0) + (s.menu?.store?.total || 0)} items</Link>
-            <Link href="/admin/users?role=delivery" className="flex items-center gap-2 rounded-xl border border-line px-3 py-3 text-xs font-semibold hover:bg-sunken"><Bike className="h-4 w-4 text-brass" /> {s.riders || 0} rider{s.riders === 1 ? "" : "s"}</Link>
+            <Link href="/admin/menu" className="flex items-center gap-2 rounded-xl border border-line px-3 py-3 text-xs font-semibold hover:bg-sunken"><UtensilsCrossed className="h-4 w-4 text-brass" /> {loading ? "–" : (s.menu?.food?.total || 0) + (s.menu?.store?.total || 0)} items</Link>
+            <Link href="/admin/users?role=delivery" className="flex items-center gap-2 rounded-xl border border-line px-3 py-3 text-xs font-semibold hover:bg-sunken"><Bike className="h-4 w-4 text-brass" /> {loading ? "–" : s.riders || 0} rider{s.riders === 1 ? "" : "s"}</Link>
           </div>
         </section>
       </div>

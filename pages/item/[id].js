@@ -128,6 +128,12 @@ export default function ItemPage() {
                 </Button>
               </div>
             )}
+            {canBuy && !item.isAvailable && (
+              <p className="mt-8 rounded-xl bg-sunken p-4 text-sm text-muted">
+                {item.category === "food" ? "This dish is off the menu for now." : "This item is out of stock for now."}
+                {related?.length > 0 && " Have a look at the suggestions below."}
+              </p>
+            )}
             {inBag > 0 && <p className="mt-3 text-xs text-muted">You have {inBag} in your bag.</p>}
             {!canBuy && <p className="mt-8 rounded-xl bg-sunken p-4 text-sm text-muted">You&apos;re signed in as {user.role === "admin" ? "an admin" : "a rider"}. Use a customer account to order.</p>}
 
