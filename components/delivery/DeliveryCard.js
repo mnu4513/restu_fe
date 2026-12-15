@@ -32,7 +32,7 @@ export default function DeliveryCard({ order, actions }) {
           {cod ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-warn/12 px-3 py-1 text-xs font-bold text-warn"><Banknote className="h-3.5 w-3.5" /> Collect {money(order.totalPrice)}</span>
           ) : order.paymentMethod === "cod" ? (
-            <span className="text-xs font-semibold text-ok">{order.cashCollectedVia === "upi" ? "Paid by UPI" : "Paid in cash"} · {money(order.totalPrice)}</span>
+            <span className="text-xs font-semibold text-ok">{order.cashCollectedVia !== "upi" ? "Paid in cash" : order.upiPayment?.status === "verified" ? "Paid by UPI · confirmed" : "Paid by UPI · restaurant to check"} · {money(order.totalPrice)}</span>
           ) : (
             <span className="text-xs font-semibold text-ok">Prepaid</span>
           )}

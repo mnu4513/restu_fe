@@ -1,5 +1,5 @@
 import Head from "next/head";
-import { Bike, CheckCircle2, Banknote, Inbox, Wallet } from "lucide-react";
+import { Bike, CheckCircle2, Banknote, Inbox, Smartphone, Wallet } from "lucide-react";
 import DeliveryCard from "@/components/delivery/DeliveryCard";
 import useDeliveryActions from "@/components/delivery/useDeliveryActions";
 import { Empty, Skeleton } from "@/components/ui";
@@ -46,6 +46,15 @@ export default function RiderToday() {
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold">Hand over {money(s.cashInHand)} to the restaurant</p>
             <p className="text-xs text-muted">Cash from {s.cashInHandOrders} delivered order{s.cashInHandOrders === 1 ? "" : "s"}. It clears once the restaurant marks it received.</p>
+          </div>
+        </div>
+      )}
+      {!loading && s.upiToCheck > 0 && (
+        <div className="mt-3 flex items-center gap-3 rounded-2xl border border-line bg-sunken/60 p-4">
+          <Smartphone className="h-5 w-5 shrink-0 text-muted" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">{money(s.upiToCheck)} UPI waiting for the restaurant to check</p>
+            <p className="text-xs text-muted">From {s.upiToCheckOrders} order{s.upiToCheckOrders === 1 ? "" : "s"} paid to the restaurant&apos;s UPI ID. If a payment isn&apos;t found, it moves to your cash to hand over.</p>
           </div>
         </div>
       )}

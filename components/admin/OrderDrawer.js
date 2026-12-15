@@ -28,6 +28,7 @@ export default function OrderDrawer({ order, riders, onClose, onChange }) {
   const a = order.deliveryAddress || {};
   const next = NEXT[order.status];
   const closed = ["Delivered", "Cancelled"].includes(order.status);
+  const upiVerified = order.upiPayment?.status === "verified";
   const riderLocked = ["Picked Up", "Out for Delivery", "Delivered"].includes(order.deliveryStatus);
   const mapUrl = a.location?.lat
     ? `https://www.google.com/maps/search/?api=1&query=${a.location.lat},${a.location.lng}`
@@ -120,9 +121,11 @@ export default function OrderDrawer({ order, riders, onClose, onChange }) {
             </>
           )}
           {order.paymentMethod === "cod" && order.deliveryStatus === "Delivered" && order.deliveryPerson && (
-            <p className={cx("mt-3 border-t border-line pt-3 text-[13px]", order.cashHandedOverAt || order.cashCollectedVia === "upi" ? "text-ok" : "text-warn")}>
+            <p className={cx("mt-3 border-t border-line pt-3 text-[13px]", order.cashHandedOverAt || upiVerified ? "text-ok" : "text-warn")}>
               {order.cashCollectedVia === "upi"
-                ? `Customer paid ${money(order.totalPrice)} by UPI to the restaurant. Check it reached your account.`
+                ? upiVerified
+                  ? `Customer paid ${money(order.totalPrice)} by UPI, ${order.upiPayment?.via === "razorpay" ? "confirmed by Razorpay" : "checked by the restaurant"}${order.upiPayment?.reference ? ` (${order.upiPayment.reference})` : ""}.`
+                  : <>{order.deliveryPerson.name} says the customer paid {money(order.totalPrice)} to the restaurant&apos;s UPI ID{order.upiPayment?.reference ? <> (reference <span className="font-mono">{order.upiPayment.reference}</span>)</> : ""}. Check it reached your account. <Link href={`/admin/cash?rider=${order.deliveryPerson._id}`} className="font-semibold underline">Check</Link></>
                 : order.cashHandedOverAt
                 ? `Cash of ${money(order.totalPrice)} handed over ${dateTime(order.cashHandedOverAt)}.`
                 : <>{money(order.totalPrice)} cash is still with {order.deliveryPerson.name}. <Link href={`/admin/cash?rider=${order.deliveryPerson._id}`} className="font-semibold underline">Settle</Link></>}

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import toast from "react-hot-toast";
-import { Banknote, Bike, Check, Clock, Phone, RotateCcw, Smartphone, Wallet } from "lucide-react";
+import { Banknote, Bike, Check, Clock, Phone, RotateCcw, ShieldCheck, Smartphone, Wallet, X } from "lucide-react";
 import { AdminHeader } from "@/components/layout/AdminLayout";
 import { Badge, Button, Drawer, Empty, Field, Modal, Skeleton } from "@/components/ui";
 import useFetch from "@/lib/useFetch";
@@ -32,6 +32,7 @@ function RiderDrawer({ riderId, onClose, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [undo, setUndo] = useState(null);
   const [switching, setSwitching] = useState("");
+  const [checking, setChecking] = useState("");
 
   const apply = (d) => {
     setData(d);
@@ -46,6 +47,9 @@ function RiderDrawer({ riderId, onClose, onChanged }) {
   }, [riderId]);
 
   const orders = data?.orders || [];
+  const upiList = data?.upi || [];
+  const toCheck = upiList.filter((o) => o.upiPayment?.status !== "verified");
+  const confirmed = upiList.filter((o) => o.upiPayment?.status === "verified");
   const total = orders.filter((o) => picked.has(o._id)).reduce((s, o) => s + o.totalPrice, 0);
   const toggle = (id) => setPicked((p) => {
     const n = new Set(p);
@@ -81,6 +85,21 @@ function RiderDrawer({ riderId, onClose, onChanged }) {
       toast.error(errorMessage(err));
     } finally {
       setSwitching("");
+    }
+  };
+
+  // A rider-reported UPI payment: the admin checks their account and confirms or rejects it.
+  const checkUpi = async (o, received) => {
+    setChecking(`${o._id}:${received ? "yes" : "no"}`);
+    try {
+      const { data: d } = await api.put(`/api/admin/cash/orders/${o._id}/upi-check`, { received });
+      apply(d);
+      toast.success(d.message);
+      onChanged();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setChecking("");
     }
   };
 
@@ -160,22 +179,56 @@ function RiderDrawer({ riderId, onClose, onChanged }) {
             </section>
           )}
 
-          {data.upi?.length > 0 && (
+          {toCheck.length > 0 && (
             <section>
-              <p className="label">Paid by UPI, last 7 days</p>
-              <p className="-mt-1 mb-2 text-xs text-muted">These went to the restaurant&apos;s UPI, so the rider owes nothing for them. Check each one reached your account. If one didn&apos;t, mark it as cash.</p>
-              <ul className="divide-y divide-line rounded-xl border border-line">
-                {data.upi.map((o) => (
-                  <li key={o._id} className="flex items-center gap-3 px-4 py-3">
-                    <Smartphone className="h-4 w-4 shrink-0 text-muted" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold">#{shortId(o._id)} · {o.user?.name || "Customer"}</span>
-                      <span className="block text-xs text-muted">Delivered {dateTime(o.deliveryDeliveredAt)}</span>
-                    </span>
-                    <span className="text-sm font-semibold tabular-nums">{money(o.totalPrice)}</span>
-                    <Button size="sm" variant="ghost" loading={switching === o._id} onClick={() => switchVia(o, "cash")} title="The customer paid the rider in cash">Was cash</Button>
+              <p className="label">UPI to check</p>
+              <p className="-mt-1 mb-2 text-xs text-muted">The rider says the customer paid the restaurant&apos;s UPI ID directly. Find the UPI reference in your bank or UPI app. If the money isn&apos;t there, the rider owes it in cash.</p>
+              <ul className="divide-y divide-line rounded-xl border border-warn/40 bg-warn/5">
+                {toCheck.map((o) => (
+                  <li key={o._id} className="space-y-3 px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <Smartphone className="h-4 w-4 shrink-0 text-warn" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold">#{shortId(o._id)} · {o.user?.name || "Customer"}</span>
+                        <span className="block text-xs text-muted">Delivered {dateTime(o.deliveryDeliveredAt)}</span>
+                      </span>
+                      <span className="text-sm font-semibold tabular-nums">{money(o.totalPrice)}</span>
+                    </div>
+                    <p className="text-xs text-muted">
+                      {o.upiPayment?.reference ? <>UPI reference <span className="select-all font-mono font-semibold text-ink">{o.upiPayment.reference}</span></> : "No UPI reference recorded (delivered before references were required)"}
+                    </p>
+                    <div className="flex gap-2">
+                      <Button size="sm" className="flex-1" loading={checking === `${o._id}:yes`} disabled={!!checking} onClick={() => checkUpi(o, true)}><Check className="h-4 w-4" /> Received</Button>
+                      <Button size="sm" variant="outline" className="flex-1" loading={checking === `${o._id}:no`} disabled={!!checking} onClick={() => checkUpi(o, false)}><X className="h-4 w-4" /> Not received</Button>
+                    </div>
                   </li>
                 ))}
+              </ul>
+            </section>
+          )}
+
+          {confirmed.length > 0 && (
+            <section>
+              <p className="label">Paid by UPI, last 7 days</p>
+              <p className="-mt-1 mb-2 text-xs text-muted">The rider owes nothing for these.</p>
+              <ul className="divide-y divide-line rounded-xl border border-line">
+                {confirmed.map((o) => {
+                  const byRazorpay = o.upiPayment?.via === "razorpay";
+                  return (
+                    <li key={o._id} className="flex items-center gap-3 px-4 py-3">
+                      <ShieldCheck className="h-4 w-4 shrink-0 text-ok" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold">#{shortId(o._id)} · {o.user?.name || "Customer"}</span>
+                        <span className="block text-xs text-muted">
+                          {byRazorpay ? "Confirmed by Razorpay" : o.upiPayment?.checkedBy?.name ? `Checked by ${o.upiPayment.checkedBy.name}` : "Checked by admin"}
+                          {o.upiPayment?.reference ? ` · ${o.upiPayment.reference}` : ""}
+                        </span>
+                      </span>
+                      <span className="text-sm font-semibold tabular-nums">{money(o.totalPrice)}</span>
+                      {!byRazorpay && <Button size="sm" variant="ghost" loading={switching === o._id} onClick={() => switchVia(o, "cash")} title="The customer paid the rider in cash">Was cash</Button>}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           )}
@@ -222,14 +275,15 @@ export default function AdminCash() {
   const setOpen = (id) => router.replace({ pathname: router.pathname, query: id ? { rider: id } : {} }, undefined, { shallow: true });
 
   const t = data?.totals || {};
-  const riders = (data?.riders || []).filter((r) => r.isRider || r.inHand > 0);
+  const riders = (data?.riders || []).filter((r) => r.isRider || r.inHand > 0 || r.upiToCheck > 0);
+  const checkers = riders.filter((r) => r.upiToCheck > 0);
   const late = riders.filter((r) => r.inHand > 0 && overdue(r.oldestAt));
 
   return (
     <>
       <Head><title>{`Cash · ${APP_NAME} Admin`}</title></Head>
       <AdminHeader eyebrow="Cash on delivery" title="Rider cash">
-        Cash a rider collects stays on their balance until you mark it received here. UPI payments go straight to the restaurant.
+        Cash a rider collects stays on their balance until you mark it received here. UPI paid through the rider&apos;s QR is confirmed by Razorpay. UPI paid straight to the restaurant&apos;s ID waits for you to check it.
       </AdminHeader>
 
       {loading ? (
@@ -241,6 +295,14 @@ export default function AdminCash() {
           <Stat label="Cash collected today" value={money(t.collectedToday, { decimals: 0 })} sub={t.upiToday > 0 ? `Plus ${money(t.upiToday, { decimals: 0 })} paid by UPI to the restaurant` : "Cash orders delivered today"} />
           <Stat label="Handed over today" value={money(t.handedOverToday, { decimals: 0 })} sub="Received from riders today" />
         </div>
+      )}
+
+      {checkers.length > 0 && (
+        <button onClick={() => setOpen(checkers[0]._id)} className="mt-4 flex w-full items-center gap-3 rounded-2xl border border-warn/30 bg-warn/10 px-5 py-3.5 text-left text-sm text-warn transition hover:bg-warn/15">
+          <Smartphone className="h-4 w-4 shrink-0" />
+          <span className="flex-1">{money(t.upiToCheck)} in {t.upiToCheckOrders} UPI payment{t.upiToCheckOrders === 1 ? "" : "s"} to the restaurant&apos;s ID still to check ({checkers.map((r) => r.name.split(" ")[0]).join(", ")}). Check each UPI reference reached your account.</span>
+          <span className="font-semibold">Check</span>
+        </button>
       )}
 
       {late.length > 0 && (
@@ -283,6 +345,7 @@ export default function AdminCash() {
                     <p className="label !mb-0.5 lg:hidden">Collected today</p>
                     <p className="tabular-nums">{money(r.collectedToday)}</p>
                     {r.upiToday > 0 && <p className="text-xs text-muted">+ {money(r.upiToday)} UPI</p>}
+                    {r.upiToCheck > 0 && <p className="text-xs font-semibold text-warn">{money(r.upiToCheck)} UPI to check</p>}
                     {r.handedOverToday > 0 && <p className="text-xs text-muted">{money(r.handedOverToday)} handed over</p>}
                   </div>
                   <div className="text-[13px]">
@@ -290,8 +353,8 @@ export default function AdminCash() {
                     {r.lastHandover ? <><p className="tabular-nums">{money(r.lastHandover.amount)}</p><p className="text-xs text-muted">{timeAgo(r.lastHandover.at)}</p></> : <p className="text-muted">None yet</p>}
                   </div>
                   <div className="col-span-2 lg:col-span-1 lg:text-right">
-                    <Button size="sm" variant={r.inHand > 0 ? "primary" : "outline"} onClick={() => setOpen(r._id)} className="w-full lg:w-auto">
-                      {r.inHand > 0 ? <><Wallet className="h-4 w-4" /> Settle</> : <><Banknote className="h-4 w-4" /> History</>}
+                    <Button size="sm" variant={r.inHand > 0 || r.upiToCheck > 0 ? "primary" : "outline"} onClick={() => setOpen(r._id)} className="w-full lg:w-auto">
+                      {r.inHand > 0 ? <><Wallet className="h-4 w-4" /> Settle</> : r.upiToCheck > 0 ? <><Smartphone className="h-4 w-4" /> Check UPI</> : <><Banknote className="h-4 w-4" /> History</>}
                     </Button>
                   </div>
                 </li>

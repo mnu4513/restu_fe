@@ -30,13 +30,25 @@ export default function useDeliveryActions(onChange) {
       setBusy("");
     }
   };
-  const deliver = async (o, collectedVia) => {
-    const ok = await run(
-      `step-${o._id}`,
-      () => api.put(`/api/delivery/orders/${o._id}/status`, { status: "Delivered", collectedVia }),
-      collectedVia === "upi" ? "Delivered. UPI payment noted" : collectedVia === "cash" ? "Delivered. Hand the cash to the restaurant" : "Delivered. Nice work!"
-    );
-    if (ok) setCollectFor(null);
+  const deliver = async (o, collectedVia, upiRef) => {
+    setBusy(`step-${o._id}`);
+    try {
+      const { data } = await api.put(`/api/delivery/orders/${o._id}/status`, { status: "Delivered", collectedVia, ...(upiRef && { upiRef }) });
+      const d = data.order;
+      onChange?.(d);
+      // The server has the final word: a Razorpay-confirmed UPI payment wins over the rider's pick.
+      toast.success(
+        o.paymentMethod !== "cod" ? "Delivered. Nice work!"
+          : d?.upiPayment?.via === "razorpay" && d.upiPayment.status === "verified" ? "Delivered. UPI payment confirmed by Razorpay"
+          : d?.cashCollectedVia === "upi" ? "Delivered. The restaurant will check the UPI payment"
+          : "Delivered. Hand the cash to the restaurant"
+      );
+      setCollectFor(null);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy("");
+    }
   };
   return {
     busy,
@@ -45,9 +57,9 @@ export default function useDeliveryActions(onChange) {
         order={collectFor}
         onClose={() => setCollectFor(null)}
         busy={collectFor && busy === `step-${collectFor._id}` ? picked : ""}
-        onPick={(via) => {
+        onPick={(via, upiRef) => {
           setPicked(via);
-          deliver(collectFor, via);
+          deliver(collectFor, via, upiRef);
         }}
       />
     ),

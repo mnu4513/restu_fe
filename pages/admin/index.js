@@ -1,6 +1,6 @@
 import Head from "next/head";
 import Link from "next/link";
-import { ArrowRight, IndianRupee, ReceiptText, Flame, Users, Bike, UtensilsCrossed, AlertTriangle, Wallet } from "lucide-react";
+import { ArrowRight, IndianRupee, ReceiptText, Flame, Users, Bike, UtensilsCrossed, AlertTriangle, Smartphone, Wallet } from "lucide-react";
 import { AdminHeader } from "@/components/layout/AdminLayout";
 import RevenueChart from "@/components/admin/RevenueChart";
 import { Img, Skeleton } from "@/components/ui";
@@ -63,6 +63,14 @@ export default function AdminHome() {
           </Link>
         );
       })()}
+
+      {s.upiToCheck?.orders > 0 && (
+        <Link href="/admin/cash" className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-warn/30 bg-warn/10 px-5 py-3.5 text-sm text-warn">
+          <Smartphone className="h-4 w-4" />
+          <span><b className="tabular-nums">{money(s.upiToCheck.amount)}</b> in {s.upiToCheck.orders} UPI payment{s.upiToCheck.orders === 1 ? "" : "s"} riders say went to the restaurant&apos;s UPI ID. Check they reached your account.</span>
+          <span className="ml-auto font-semibold">Check →</span>
+        </Link>
+      )}
 
       {unavailable > 0 && (
         <Link href="/admin/menu?available=0" className="mt-4 flex items-center gap-3 rounded-2xl border border-warn/30 bg-warn/10 px-5 py-3.5 text-sm text-warn">
