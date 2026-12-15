@@ -10,6 +10,7 @@ import { SocketProvider } from "@/context/SocketContext";
 import SiteLayout from "@/components/layout/SiteLayout";
 import AdminLayout from "@/components/layout/AdminLayout";
 import DeliveryLayout from "@/components/layout/DeliveryLayout";
+import RiderAppGate from "@/components/layout/RiderAppGate";
 import { APP_NAME } from "@/lib/config";
 
 // Fonts are bundled with the site (variable files, Latin subset) so builds never
@@ -53,9 +54,11 @@ export default function App({ Component, pageProps }) {
           <SocketProvider>
             <CartProvider>
               <div className={`${display.variable} ${sans.variable} font-sans`}>
-                <Layout>
-                  <Component {...pageProps} />
-                </Layout>
+                <RiderAppGate>
+                  <Layout>
+                    <Component {...pageProps} />
+                  </Layout>
+                </RiderAppGate>
                 <Toaster
                   position="bottom-center"
                   toastOptions={{
