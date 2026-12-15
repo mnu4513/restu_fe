@@ -33,6 +33,7 @@ export default function RiderOrders() {
       ) : (
         <div className="space-y-3">{orders.map((o) => <DeliveryCard key={o._id} order={o} actions={scope !== "completed" ? actions : null} />)}</div>
       )}
+      {actions.sheet}
     </>
   );
 }

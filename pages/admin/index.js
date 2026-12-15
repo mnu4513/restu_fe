@@ -1,6 +1,6 @@
 import Head from "next/head";
 import Link from "next/link";
-import { ArrowRight, IndianRupee, ReceiptText, Flame, Users, Bike, UtensilsCrossed, AlertTriangle } from "lucide-react";
+import { ArrowRight, IndianRupee, ReceiptText, Flame, Users, Bike, UtensilsCrossed, AlertTriangle, Wallet } from "lucide-react";
 import { AdminHeader } from "@/components/layout/AdminLayout";
 import RevenueChart from "@/components/admin/RevenueChart";
 import { Img, Skeleton } from "@/components/ui";
@@ -8,7 +8,7 @@ import StatusPill from "@/components/ui/StatusPill";
 import useFetch from "@/lib/useFetch";
 import { useAuth } from "@/context/AuthContext";
 import { useSocketEvents } from "@/context/SocketContext";
-import { greeting, money, shortId, timeAgo } from "@/lib/format";
+import { cx, greeting, money, shortId, timeAgo } from "@/lib/format";
 import { APP_NAME } from "@/lib/config";
 
 function Tile({ icon: Icon, label, value, sub, href }) {
@@ -28,7 +28,7 @@ function Tile({ icon: Icon, label, value, sub, href }) {
 export default function AdminHome() {
   const { user } = useAuth();
   const { data, loading, reload } = useFetch("/api/admin/stats");
-  useSocketEvents({ orderCreated: () => reload({ quiet: true }), orderUpdated: () => reload({ quiet: true }) });
+  useSocketEvents({ orderCreated: () => reload({ quiet: true }), orderUpdated: () => reload({ quiet: true }), cashUpdated: () => reload({ quiet: true }) });
 
   const s = data || {};
   const pipeline = ["Pending", "Accepted", "Preparing", "Out for Delivery"];
@@ -51,6 +51,18 @@ export default function AdminHome() {
           <Tile icon={Users} label="Customers" value={s.customers ?? 0} href="/admin/users" sub={`${s.riders || 0} active rider${s.riders === 1 ? "" : "s"}`} />
         </div>
       )}
+
+      {s.cashWithRiders?.amount > 0 && (() => {
+        const c = s.cashWithRiders;
+        const late = c.oldestAt && Date.now() - new Date(c.oldestAt).getTime() > 24 * 3600000;
+        return (
+          <Link href="/admin/cash" className={cx("mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border px-5 py-3.5 text-sm", late ? "border-warn/30 bg-warn/10 text-warn" : "border-brass/30 bg-brass/10 text-ink")}>
+            <Wallet className={cx("h-4 w-4", !late && "text-brass")} />
+            <span><b className="tabular-nums">{money(c.amount)}</b> cash is with {c.riders} rider{c.riders === 1 ? "" : "s"} from {c.orders} order{c.orders === 1 ? "" : "s"}, not yet handed over{late ? `. The oldest was collected ${timeAgo(c.oldestAt)}` : ""}.</span>
+            <span className="ml-auto font-semibold">Settle →</span>
+          </Link>
+        );
+      })()}
 
       {unavailable > 0 && (
         <Link href="/admin/menu?available=0" className="mt-4 flex items-center gap-3 rounded-2xl border border-warn/30 bg-warn/10 px-5 py-3.5 text-sm text-warn">

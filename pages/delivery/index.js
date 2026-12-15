@@ -1,18 +1,18 @@
 import Head from "next/head";
-import { Bike, CheckCircle2, Banknote, Inbox } from "lucide-react";
+import { Bike, CheckCircle2, Banknote, Inbox, Wallet } from "lucide-react";
 import DeliveryCard from "@/components/delivery/DeliveryCard";
 import useDeliveryActions from "@/components/delivery/useDeliveryActions";
 import { Empty, Skeleton } from "@/components/ui";
 import useFetch from "@/lib/useFetch";
 import { useSocketEvents } from "@/context/SocketContext";
-import { greeting, money } from "@/lib/format";
+import { greeting, money, timeAgo } from "@/lib/format";
 import { APP_NAME } from "@/lib/config";
 
 export default function RiderToday() {
   const { data, loading, reload } = useFetch("/api/delivery/dashboard");
   const refresh = () => reload({ quiet: true });
   const actions = useDeliveryActions(refresh);
-  useSocketEvents({ orderUpdated: refresh, orderRemoved: refresh });
+  useSocketEvents({ orderUpdated: refresh, orderRemoved: refresh, cashUpdated: refresh });
 
   const s = data?.stats || {};
   const active = data?.active || [];
@@ -40,6 +40,19 @@ export default function RiderToday() {
         ))}
       </div>
 
+      {!loading && s.cashInHand > 0 && (
+        <div className="mt-3 flex items-center gap-3 rounded-2xl border border-brass/30 bg-brass/10 p-4">
+          <Wallet className="h-5 w-5 shrink-0 text-brass" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">Hand over {money(s.cashInHand)} to the restaurant</p>
+            <p className="text-xs text-muted">Cash from {s.cashInHandOrders} delivered order{s.cashInHandOrders === 1 ? "" : "s"}. It clears once the restaurant marks it received.</p>
+          </div>
+        </div>
+      )}
+      {!loading && !s.cashInHand && s.lastHandover && (
+        <p className="mt-3 text-center text-xs text-muted">All cash handed over. Last handover: {money(s.lastHandover.amount)}, {timeAgo(s.lastHandover.at)}.</p>
+      )}
+
       {loading ? (
         <div className="mt-8 space-y-3"><Skeleton className="h-44" /><Skeleton className="h-44" /></div>
       ) : active.length === 0 ? (
@@ -62,7 +75,12 @@ export default function RiderToday() {
           )}
         </>
       )}
-      {s.cashCollectedToday > 0 && <p className="mt-8 text-center text-xs text-muted">Cash collected today: <b className="text-ink">{money(s.cashCollectedToday)}</b> · {s.deliveredAll} deliveries all time</p>}
+      {actions.sheet}
+      {(s.cashCollectedToday > 0 || s.upiCollectedToday > 0) && (
+        <p className="mt-8 text-center text-xs text-muted">
+          Today: <b className="text-ink">{money(s.cashCollectedToday)}</b> in cash{s.upiCollectedToday > 0 && <>, <b className="text-ink">{money(s.upiCollectedToday)}</b> by UPI</>} · {s.deliveredAll} deliveries all time
+        </p>
+      )}
     </>
   );
 }

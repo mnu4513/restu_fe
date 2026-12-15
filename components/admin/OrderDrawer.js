@@ -1,9 +1,11 @@
 import { useState } from "react";
+import Link from "next/link";
 import toast from "react-hot-toast";
 import { Bike, Phone, Mail, MapPin, Navigation, Download, Ban } from "lucide-react";
 import { Button, Drawer, Modal } from "@/components/ui";
 import StatusPill from "@/components/ui/StatusPill";
 import OrderItems, { OrderBill } from "@/components/orders/OrderItems";
+import CollectChoice from "@/components/orders/CollectChoice";
 import api from "@/lib/api";
 import { openInvoice, paymentTone } from "@/lib/orders";
 import { addressText, cx, dateTime, errorMessage, money, shortId } from "@/lib/format";
@@ -19,6 +21,8 @@ const CANCELLABLE = ["Pending", "Accepted", "Preparing"];
 export default function OrderDrawer({ order, riders, onClose, onChange }) {
   const [busy, setBusy] = useState("");
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [askPayment, setAskPayment] = useState(false);
+  const [picked, setPicked] = useState("");
   if (!order) return <Drawer open={false} onClose={onClose} />;
 
   const a = order.deliveryAddress || {};
@@ -43,7 +47,9 @@ export default function OrderDrawer({ order, riders, onClose, onChange }) {
       setBusy("");
     }
   };
-  const setStatus = (status) => act(status, () => api.put(`/api/admin/orders/${order._id}/status`, { status }), `Order marked ${status.toLowerCase()}`);
+  const setStatus = (status, extra) => act(status, () => api.put(`/api/admin/orders/${order._id}/status`, { status, ...extra }), `Order marked ${status.toLowerCase()}`);
+  // A cash-on-delivery order asks how the customer paid before it closes.
+  const advance = () => (next.status === "Delivered" && order.paymentMethod === "cod" ? setAskPayment(true) : setStatus(next.status));
   const assign = (deliveryPersonId) =>
     act("assign", () => api.put(`/api/admin/orders/${order._id}/assign-delivery`, { deliveryPersonId: deliveryPersonId || null }), deliveryPersonId ? "Rider assigned" : "Rider removed");
 
@@ -56,7 +62,7 @@ export default function OrderDrawer({ order, riders, onClose, onChange }) {
       footer={
         !closed && (
           <div className="flex gap-3">
-            {next && <Button className="flex-1" size="lg" loading={busy === next.status} onClick={() => setStatus(next.status)}>{next.label}</Button>}
+            {next && <Button className="flex-1" size="lg" loading={busy === next.status} onClick={advance}>{next.label}</Button>}
             {CANCELLABLE.includes(order.status) && (
               <Button variant="outline" size="lg" onClick={() => setConfirmCancel(true)} aria-label="Cancel order"><Ban className="h-4 w-4" /></Button>
             )}
@@ -113,6 +119,15 @@ export default function OrderDrawer({ order, riders, onClose, onChange }) {
               {order.deliveryStatus === "Assigned" && <p className="mt-2 text-xs text-muted">Waiting for {order.deliveryPerson?.name} to accept.</p>}
             </>
           )}
+          {order.paymentMethod === "cod" && order.deliveryStatus === "Delivered" && order.deliveryPerson && (
+            <p className={cx("mt-3 border-t border-line pt-3 text-[13px]", order.cashHandedOverAt || order.cashCollectedVia === "upi" ? "text-ok" : "text-warn")}>
+              {order.cashCollectedVia === "upi"
+                ? `Customer paid ${money(order.totalPrice)} by UPI to the restaurant. Check it reached your account.`
+                : order.cashHandedOverAt
+                ? `Cash of ${money(order.totalPrice)} handed over ${dateTime(order.cashHandedOverAt)}.`
+                : <>{money(order.totalPrice)} cash is still with {order.deliveryPerson.name}. <Link href={`/admin/cash?rider=${order.deliveryPerson._id}`} className="font-semibold underline">Settle</Link></>}
+            </p>
+          )}
         </section>
 
         <section>
@@ -137,6 +152,17 @@ export default function OrderDrawer({ order, riders, onClose, onChange }) {
           </section>
         )}
       </div>
+
+      <CollectChoice
+        order={askPayment ? order : null}
+        byAdmin
+        busy={busy === "Delivered" ? picked : ""}
+        onClose={() => setAskPayment(false)}
+        onPick={async (via) => {
+          setPicked(via);
+          if (await setStatus("Delivered", { collectedVia: via })) setAskPayment(false);
+        }}
+      />
 
       <Modal open={confirmCancel} onClose={() => setConfirmCancel(false)} title="Cancel this order?" size="sm">
         <div className="space-y-6 p-6">

@@ -88,12 +88,13 @@ export default function RiderOrder() {
             ) : (
               <Button size="lg" className="flex-1" variant={next.status === "Delivered" ? "brass" : "primary"} disabled={next.status === "Picked Up" && order.status === "Pending"} loading={actions.busy.startsWith("step")} onClick={() => actions.advance(order)}>
                 {next.status === "Picked Up" && order.status === "Pending" ? "Waiting for the kitchen to accept" : next.label}
-                {next.status === "Delivered" && cod && ` · collected ${money(order.totalPrice)}`}
+                {next.status === "Delivered" && cod && ` · ${money(order.totalPrice)}`}
               </Button>
             )}
           </div>
         </div>
       )}
+      {actions.sheet}
       <div className="h-24" />
     </>
   );
