@@ -31,10 +31,12 @@ function Option({ icon: Icon, title, sub, onClick, disabled, pulse, tone }) {
 
 // Razorpay's QR image is a tall poster. This shows only its QR card, at a size that scans easily.
 function QrPoster({ src }) {
+  const [loaded, setLoaded] = useState(false);
   return (
-    <div className="mx-auto w-full max-w-[280px] overflow-hidden rounded-2xl border border-line bg-white" style={{ aspectRatio: "460 / 610" }}>
+    <div className="relative mx-auto w-full max-w-[280px] overflow-hidden rounded-2xl border border-line bg-white" style={{ aspectRatio: "460 / 610" }}>
+      {!loaded && <span className="absolute inset-0 flex items-center justify-center text-muted"><Loader2 className="h-6 w-6 animate-spin" /></span>}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="UPI QR code" className="block max-w-none" style={{ width: "146.5%", marginLeft: "-23.26%", marginTop: "-113.04%" }} />
+      <img src={src} alt="UPI QR code" onLoad={() => setLoaded(true)} className="block max-w-none" style={{ width: "146.5%", marginLeft: "-23.26%", marginTop: "-113.04%" }} />
     </div>
   );
 }

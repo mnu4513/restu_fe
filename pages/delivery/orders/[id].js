@@ -52,7 +52,7 @@ export default function RiderOrder() {
         <div className="mt-6 flex items-center gap-3 rounded-2xl bg-warn/12 p-4 text-warn">
           <Banknote className="h-6 w-6" />
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider">Collect cash</p>
+            <p className="text-xs font-semibold uppercase tracking-wider">Collect · cash or UPI</p>
             <p className="font-display text-3xl">{money(order.totalPrice)}</p>
           </div>
         </div>
