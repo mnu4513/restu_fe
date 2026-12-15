@@ -1,9 +1,16 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import toast from "react-hot-toast";
-import { Crosshair, Home, Briefcase, MapPin } from "lucide-react";
+import { Crosshair, Home, Briefcase, MapPin, Search, X } from "lucide-react";
 import { Button, Field } from "@/components/ui";
 import api from "@/lib/api";
 import { cx, errorMessage } from "@/lib/format";
+import { bestPosition, reverseGeocode, searchAddress } from "@/lib/geo";
+
+const LocationPicker = dynamic(() => import("./LocationPicker"), {
+  ssr: false,
+  loading: () => <div className="h-64 animate-pulse rounded-xl border border-line bg-surface sm:h-72" />,
+});
 
 const EMPTY = { label: "Home", addressLine: "", landmark: "", city: "", state: "", pincode: "", isDefault: false };
 const LABELS = [
@@ -11,29 +18,110 @@ const LABELS = [
   ["Work", Briefcase],
   ["Other", MapPin],
 ];
+const FILL = ["city", "state", "pincode"];
 
 export default function AddressForm({ initial, onSaved, onCancel, submitLabel = "Save address" }) {
   const [form, setForm] = useState({ ...EMPTY, ...(initial || {}) });
   const [saving, setSaving] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const [fix, setFix] = useState(null); // device position with accuracy, for the circle
+  const [zoom, setZoom] = useState(17);
+  const [place, setPlace] = useState(null); // what the map says is under the pin
+  const gps = useRef(null); // AbortController of a running position watch
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const pin = form.location?.lat != null ? form.location : null;
 
-  const locate = () => {
-    if (!navigator.geolocation) return toast.error("Location isn't available in this browser");
+  useEffect(() => () => gps.current?.abort(), []);
+
+  // Look up what is under the pin once the map settles, and fill fields the customer left empty.
+  useEffect(() => {
+    if (!pin) return setPlace(null);
+    const ctl = new AbortController();
+    const t = setTimeout(async () => {
+      try {
+        const found = await reverseGeocode(pin, ctl.signal);
+        setPlace(found);
+        setForm((f) => {
+          const next = { ...f };
+          for (const k of FILL) if (!String(f[k] || "").trim() && found[k]) next[k] = found[k];
+          if (!f.addressLine.trim() && found.line) next.addressLine = found.line;
+          return next;
+        });
+      } catch {
+        // Lookup is a convenience; the pin itself is what the rider uses.
+      }
+    }, 800);
+    return () => {
+      clearTimeout(t);
+      ctl.abort();
+    };
+  }, [pin?.lat, pin?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const locate = async () => {
+    gps.current?.abort();
+    const ctl = new AbortController();
+    gps.current = ctl;
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setForm((f) => ({ ...f, location: { lat: pos.coords.latitude, lng: pos.coords.longitude } }));
+    try {
+      const best = await bestPosition({
+        signal: ctl.signal,
+        onUpdate: (p) => {
+          setFix(p);
+          setZoom(p.accuracy > 500 ? 15 : 18);
+          setForm((f) => ({ ...f, location: { lat: p.lat, lng: p.lng } }));
+        },
+      });
+      if (ctl.signal.aborted) return; // the customer took over by dragging the map
+      if (best.accuracy > 100) toast(`Your device places you within about ${best.accuracy} m. Drag the map so the pin sits on your building.`, { icon: "📍", duration: 6000 });
+      else toast.success("Location found. Check the pin is on your building");
+    } catch (err) {
+      if (ctl.signal.aborted) return;
+      if (err.code === 1) toast.error("Location access is blocked. Allow it in your browser settings, or use “Find on map”.");
+      else if (err.code === 0) toast.error("Location isn't available in this browser. Use “Find on map” instead.");
+      else toast.error("We couldn't get your location. Try “Find on map” instead.");
+    } finally {
+      if (gps.current === ctl) {
+        gps.current = null;
         setLocating(false);
-        toast.success("Location pinned. Your rider will see it on the map");
-      },
-      () => {
-        setLocating(false);
-        toast.error("We couldn't get your location");
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
+      }
+    }
   };
+
+  const findOnMap = async () => {
+    if (!form.addressLine.trim() && !form.city.trim() && !form.pincode) return toast.error("Type your address or pincode first");
+    setFinding(true);
+    try {
+      const hit = await searchAddress(form);
+      if (!hit) return toast.error("We couldn't find that address. Try “Use my location”, or check the pincode.");
+      gps.current?.abort();
+      setFix(null);
+      setZoom(hit.zoom);
+      setForm((f) => ({ ...f, location: { lat: hit.lat, lng: hit.lng } }));
+      if (!hit.precise) toast("Showing your area. Drag the map so the pin sits on your building.", { icon: "📍", duration: 5000 });
+    } catch {
+      toast.error("The map search isn't answering right now. Try again in a moment.");
+    } finally {
+      setFinding(false);
+    }
+  };
+
+  // The customer dragged the map: their placement wins over any GPS fix still arriving.
+  const moved = (p) => {
+    gps.current?.abort();
+    gps.current = null;
+    setLocating(false);
+    setForm((f) => ({ ...f, location: p }));
+  };
+
+  const clearPin = () => {
+    gps.current?.abort();
+    setFix(null);
+    setForm((f) => ({ ...f, location: null })); // null tells the API to drop a saved pin
+  };
+
+  const mismatch = place && FILL.some((k) => place[k] && String(form[k]).trim().toLowerCase() !== place[k].toLowerCase());
+  const usePlace = () => setForm((f) => ({ ...f, ...Object.fromEntries(FILL.filter((k) => place[k]).map((k) => [k, place[k]])) }));
 
   const submit = async (e) => {
     e.preventDefault();
@@ -80,16 +168,44 @@ export default function AddressForm({ initial, onSaved, onCancel, submitLabel = 
           <input className="field" value={form.pincode} onChange={(e) => setForm((f) => ({ ...f, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) }))} inputMode="numeric" required pattern="[1-9][0-9]{5}" title="6-digit pincode" />
         </Field>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button type="button" onClick={locate} className="inline-flex items-center gap-2 text-[13px] font-semibold text-brass hover:underline">
-          <Crosshair className={cx("h-4 w-4", locating && "animate-spin")} />
-          {form.location?.lat ? "Location pinned ✓" : "Pin my current location"}
-        </button>
-        <label className="inline-flex items-center gap-2 text-[13px] text-muted">
-          <input type="checkbox" checked={!!form.isDefault} onChange={(e) => setForm((f) => ({ ...f, isDefault: e.target.checked }))} className="h-4 w-4 accent-[rgb(var(--brass))]" />
-          Make this my default
-        </label>
+      <div className="space-y-3 rounded-xl border border-line p-3 sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[13px] font-semibold">Pin your door for the rider</p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={locate} disabled={locating}>
+              <Crosshair className={cx("h-4 w-4", locating && "animate-spin")} /> {locating ? "Locating…" : "Use my location"}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={findOnMap} loading={finding}>
+              {!finding && <Search className="h-4 w-4" />} Find on map
+            </Button>
+          </div>
+        </div>
+        {pin ? (
+          <>
+            <LocationPicker value={pin} zoom={zoom} fix={fix} onMove={moved} />
+            <div className="flex items-start justify-between gap-3 text-[12px] text-muted">
+              <p className="leading-relaxed">
+                {locating && fix ? `Improving accuracy (±${fix.accuracy} m)… ` : "Drag the map to move the pin. "}
+                {place?.label && <span>Pin is at: {place.label}</span>}
+              </p>
+              <button type="button" onClick={clearPin} className="inline-flex shrink-0 items-center gap-1 font-semibold hover:text-ink" aria-label="Remove pin">
+                <X className="h-3.5 w-3.5" /> Remove
+              </button>
+            </div>
+            {mismatch && (
+              <button type="button" onClick={usePlace} className="text-[12px] font-semibold text-brass hover:underline">
+                Use the pin&apos;s city, state and pincode ({[place.city, place.state, place.pincode].filter(Boolean).join(", ")})
+              </button>
+            )}
+          </>
+        ) : (
+          <p className="text-[12px] text-muted">Optional, but it gets your order to the right gate. Use your location, or type your address above and find it on the map.</p>
+        )}
       </div>
+      <label className="inline-flex items-center gap-2 text-[13px] text-muted">
+        <input type="checkbox" checked={!!form.isDefault} onChange={(e) => setForm((f) => ({ ...f, isDefault: e.target.checked }))} className="h-4 w-4 accent-[rgb(var(--brass))]" />
+        Make this my default
+      </label>
       <div className="flex gap-3 pt-2">
         <Button type="submit" loading={saving} className="flex-1">{submitLabel}</Button>
         {onCancel && <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>}
