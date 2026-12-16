@@ -92,7 +92,7 @@ export default function OrderDrawer({ order, riders, onClose, onChange }) {
           </div>
           <div className="mt-4 flex items-start gap-2 border-t border-line pt-4 text-[13px]">
             <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brass" />
-            <span className="flex-1">{addressText(a)}</span>
+            <span className="flex-1">{addressText(a)}{order.deliveryDistance?.km != null && <span className="whitespace-nowrap font-semibold text-ink"> · {order.deliveryDistance.km} km</span>}</span>
             <a href={mapUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-brass hover:underline"><Navigation className="h-3.5 w-3.5" /> Map</a>
           </div>
         </section>

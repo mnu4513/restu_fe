@@ -25,7 +25,7 @@ export function OrderBill({ order }) {
   const rows = order.subtotal != null
     ? [
         ["Subtotal", money(order.subtotal)],
-        ["Delivery", order.deliveryFee ? money(order.deliveryFee) : "Free"],
+        [order.deliveryDistance?.km != null ? `Delivery · ${order.deliveryDistance.km} km` : "Delivery", order.deliveryFee ? money(order.deliveryFee) : "Free"],
         ...(order.tax ? [["Taxes", money(order.tax)]] : []),
         ...(order.pointsRedeemed ? [["Loyalty points", `−${money(order.pointsRedeemed)}`, "text-ok"]] : []),
       ]

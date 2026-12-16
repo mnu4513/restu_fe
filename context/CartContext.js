@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { finalPrice } from "@/lib/format";
 import { useMeta } from "./MetaContext";
 import { pointsFor } from "@/lib/loyalty";
+import { deliveryFee as deliveryFeeFor } from "@/lib/delivery";
 
 const CartContext = createContext(null);
 const KEY = "restu.bag";
@@ -75,7 +76,9 @@ export function CartProvider({ children }) {
     const count = items.reduce((s, i) => s + i.quantity, 0);
     const subtotal = Math.round(items.reduce((s, i) => s + i.finalPrice * i.quantity, 0) * 100) / 100;
     const mrp = items.reduce((s, i) => s + i.price * i.quantity, 0);
-    const deliveryFee = subtotal === 0 || subtotal >= pricing.freeDeliveryAbove ? 0 : pricing.deliveryFee;
+    // The fee before the address is known: the small-order fee, or free (distance adds to it at checkout).
+    const rules = pricing.delivery;
+    const deliveryFee = subtotal === 0 ? 0 : deliveryFeeFor(rules, subtotal, null);
     const tax = Math.round(subtotal * pricing.taxPercent) / 100;
     return {
       count,
@@ -84,7 +87,8 @@ export function CartProvider({ children }) {
       deliveryFee,
       tax,
       total: Math.round((subtotal + deliveryFee + tax) * 100) / 100,
-      toFreeDelivery: Math.max(0, pricing.freeDeliveryAbove - subtotal),
+      // How much more skips the small-order fee.
+      toFreeDelivery: Math.max(0, rules.smallOrderBelow - subtotal),
       belowMinimum: subtotal > 0 && subtotal < pricing.minOrder,
       pointsToEarn: pointsFor(items, loyalty),
       toEarnPoints: loyalty ? Math.max(0, loyalty.earnAbove - subtotal) : 0,

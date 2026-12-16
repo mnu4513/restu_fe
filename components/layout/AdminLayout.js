@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { LayoutDashboard, ReceiptText, UtensilsCrossed, Users, Store, LogOut, Menu as MenuIcon, X, Wallet } from "lucide-react";
+import { LayoutDashboard, ReceiptText, UtensilsCrossed, Users, Store, LogOut, Menu as MenuIcon, X, Wallet, Settings } from "lucide-react";
 import Brand from "./Brand";
 import ThemeToggle from "./ThemeToggle";
 import RequireRole from "./RequireRole";
@@ -17,6 +17,7 @@ const NAV = [
   { href: "/admin/cash", label: "Rider cash", icon: Wallet },
   { href: "/admin/menu", label: "Menu & Pantry", icon: UtensilsCrossed },
   { href: "/admin/users", label: "People", icon: Users },
+  { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
 
 function Sidebar({ onNavigate }) {

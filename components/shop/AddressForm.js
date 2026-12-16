@@ -125,6 +125,7 @@ export default function AddressForm({ initial, onSaved, onCancel, submitLabel = 
 
   const submit = async (e) => {
     e.preventDefault();
+    if (!pin) return toast.error("Pin your location on the map: we use it to work out the delivery distance");
     setSaving(true);
     try {
       const { data } = form._id ? await api.put(`/api/addresses/${form._id}`, form) : await api.post("/api/addresses", form);
@@ -170,7 +171,7 @@ export default function AddressForm({ initial, onSaved, onCancel, submitLabel = 
       </div>
       <div className="space-y-3 rounded-xl border border-line p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[13px] font-semibold">Pin your door for the rider</p>
+          <p className="text-[13px] font-semibold">Pin your door <span className="font-normal text-muted">(required)</span></p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" variant="outline" onClick={locate} disabled={locating}>
               <Crosshair className={cx("h-4 w-4", locating && "animate-spin")} /> {locating ? "Locating…" : "Use my location"}
@@ -199,7 +200,7 @@ export default function AddressForm({ initial, onSaved, onCancel, submitLabel = 
             )}
           </>
         ) : (
-          <p className="text-[12px] text-muted">Optional, but it gets your order to the right gate. Use your location, or type your address above and find it on the map.</p>
+          <p className="text-[12px] text-muted">We use the pin to work out the delivery distance and to guide the rider to your gate. Use your location, or type your address above and find it on the map.</p>
         )}
       </div>
       <label className="inline-flex items-center gap-2 text-[13px] text-muted">

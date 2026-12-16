@@ -8,8 +8,9 @@ import ThemeToggle from "./ThemeToggle";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useMeta } from "@/context/MetaContext";
-import { cx, money } from "@/lib/format";
+import { cx } from "@/lib/format";
 import api from "@/lib/api";
+import { freeDeliveryLine } from "@/lib/delivery";
 
 const LINKS = [
   { href: "/food", label: "The Menu" },
@@ -123,7 +124,7 @@ export default function Navbar() {
     <>
       <div className="bg-ink text-bg">
         <p className="container-x py-2 text-center text-[10px] font-medium tracking-[0.1em] sm:text-[11px] sm:tracking-[0.14em]">
-          FREE DELIVERY FROM {money(pricing.freeDeliveryAbove)}
+          {freeDeliveryLine(pricing.delivery).toUpperCase()}
           {loyalty && <span className="hidden sm:inline"> · EARN UP TO {loyalty.earnPercent.food}% BACK IN POINTS</span>}
         </p>
       </div>

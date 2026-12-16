@@ -116,7 +116,7 @@ export default function ItemPage() {
               <div className="bg-surface p-4">
                 <dt className="label !mb-1">Delivery</dt>
                 <dd className="flex items-center gap-1.5 font-semibold">
-                  <Truck className="h-4 w-4 text-brass" /> Free from {money(meta.pricing.freeDeliveryAbove)}
+                  <Truck className="h-4 w-4 text-brass" /> Free within {meta.pricing.delivery.freeWithinKm} km
                 </dd>
               </div>
               <div className="col-span-2 bg-surface p-4 sm:col-span-1">

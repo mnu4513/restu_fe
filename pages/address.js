@@ -1,20 +1,23 @@
 import { useState } from "react";
 import Head from "next/head";
 import toast from "react-hot-toast";
-import { MapPin, Plus, Pencil, Trash2, Star } from "lucide-react";
+import { MapPin, Plus, Pencil, Trash2, Star, Truck, AlertTriangle } from "lucide-react";
 import RequireRole from "@/components/layout/RequireRole";
 import { Button, Empty, Modal, Skeleton, Badge } from "@/components/ui";
 import AddressForm from "@/components/shop/AddressForm";
 import useFetch from "@/lib/useFetch";
 import api from "@/lib/api";
-import { addressText, errorMessage } from "@/lib/format";
+import { addressText, cx, errorMessage } from "@/lib/format";
 import { APP_NAME } from "@/lib/config";
+import { useMeta } from "@/context/MetaContext";
+import { distanceLabel } from "@/lib/delivery";
 
 function Addresses() {
   const { data, loading, reload } = useFetch("/api/addresses", { initial: [] });
   const [editing, setEditing] = useState(null);
   const [removing, setRemoving] = useState(null);
   const [busy, setBusy] = useState(false);
+  const { maxKm } = useMeta().pricing.delivery;
 
   const makeDefault = async (a) => {
     try {
@@ -65,6 +68,15 @@ function Addresses() {
                 {a.isDefault && <Badge tone="brass">Default</Badge>}
               </div>
               <p className="mt-3 flex-1 text-sm leading-relaxed text-muted">{addressText(a)}</p>
+              {!a.location?.lat ? (
+                <button type="button" onClick={() => setEditing(a)} className="mt-3 flex items-center gap-1.5 text-left text-[12px] font-semibold text-warn">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> Add a map pin so we can price delivery here
+                </button>
+              ) : a.distance?.km != null && (
+                <p className={cx("mt-3 flex items-center gap-1.5 text-[12px] font-semibold", a.distance.km > maxKm ? "text-danger" : "text-muted")}>
+                  <Truck className="h-3.5 w-3.5" /> {distanceLabel(a.distance)} from the store{a.distance.km > maxKm && ` · we deliver up to ${maxKm} km`}
+                </p>
+              )}
               <div className="mt-5 flex flex-wrap gap-1 border-t border-line pt-4">
                 <Button size="sm" variant="ghost" onClick={() => setEditing(a)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
                 {!a.isDefault && <Button size="sm" variant="ghost" onClick={() => makeDefault(a)}><Star className="h-3.5 w-3.5" /> Make default</Button>}

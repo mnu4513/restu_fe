@@ -27,7 +27,7 @@ export default function DeliveryCard({ order, actions }) {
           </div>
           <StatusPill status={order.deliveryStatus} />
         </div>
-        <p className="mt-4 flex gap-2 text-sm"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brass" /> <span><b>{order.user?.name}</b> · {addressText(a)}</span></p>
+        <p className="mt-4 flex gap-2 text-sm"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brass" /> <span><b>{order.user?.name}</b> · {addressText(a)}{order.deliveryDistance?.km != null && <b className="whitespace-nowrap"> · {order.deliveryDistance.km} km</b>}</span></p>
         <div className="mt-3 flex items-center justify-between">
           {cod ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-warn/12 px-3 py-1 text-xs font-bold text-warn"><Banknote className="h-3.5 w-3.5" /> Collect {money(order.totalPrice)}</span>

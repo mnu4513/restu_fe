@@ -7,6 +7,7 @@ import useFetch from "@/lib/useFetch";
 import { useMeta } from "@/context/MetaContext";
 import { money } from "@/lib/format";
 import { useAuth } from "@/context/AuthContext";
+import { freeDeliveryLine } from "@/lib/delivery";
 
 const u = (id, w = 1600) => `https://images.unsplash.com/photo-${id}?w=${w}&q=80&auto=format&fit=crop`;
 
@@ -55,7 +56,7 @@ function Hero() {
       <div className="absolute inset-x-0 bottom-0 border-t border-white/15 bg-black/25 backdrop-blur-md">
         <div className="container-x grid grid-cols-3 divide-x divide-white/15 text-center text-[11px] font-medium uppercase tracking-[0.14em] text-white/80 sm:text-xs">
           <p className="py-4">Cooked to order</p>
-          <p className="py-4">Free delivery from {money(pricing.freeDeliveryAbove)}</p>
+          <p className="py-4">Free delivery within {pricing.delivery.freeWithinKm} km</p>
           <p className="py-4">Points on every order</p>
         </div>
       </div>
@@ -191,7 +192,7 @@ function RewardsBand() {
   const facts = [
     [Sparkles, `${loyalty.earnPercent.food}% back on food, ${loyalty.earnPercent.store}% on the pantry`, `On orders of ${money(loyalty.earnAbove)} or more, credited the moment your order is delivered.`],
     [Gift, `${money(loyalty.welcomeBonus)} to start`, `New accounts get ${loyalty.welcomeBonus} points, valid for ${loyalty.welcomeValidDays} days. 1 point is ₹1.`],
-    [Clock, "Spend them at checkout", `Points last ${loyalty.earnValidDays} days and can pay for up to ${loyalty.maxRedeemPercent}% of your items. Delivery is free from ${money(pricing.freeDeliveryAbove)}.`],
+    [Clock, "Spend them at checkout", `Points last ${loyalty.earnValidDays} days and can pay for up to ${loyalty.maxRedeemPercent}% of your items. ${freeDeliveryLine(pricing.delivery)}.`],
   ];
   return (
     <section className="container-x pb-24">

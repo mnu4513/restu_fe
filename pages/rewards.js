@@ -8,6 +8,7 @@ import { useMeta } from "@/context/MetaContext";
 import { cx, money, shortId } from "@/lib/format";
 import { pointsLabel } from "@/lib/loyalty";
 import { APP_NAME } from "@/lib/config";
+import { freeDeliveryLine } from "@/lib/delivery";
 
 const day = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const daysLeft = (d) => Math.max(0, Math.ceil((new Date(d).getTime() - Date.now()) / 86400000));
@@ -97,7 +98,7 @@ function Rewards() {
             Earned points last {loyalty.earnValidDays} days; the {loyalty.welcomeBonus}-point welcome bonus lasts {loyalty.welcomeValidDays}.
           </Rule>
           <Rule icon={Percent} title="Spend at checkout">
-            Use points for up to {loyalty.maxRedeemPercent}% of your items. Free delivery from {money(pricing.freeDeliveryAbove)}.
+            Use points for up to {loyalty.maxRedeemPercent}% of your items. {freeDeliveryLine(pricing.delivery)}.
           </Rule>
         </section>
       </div>

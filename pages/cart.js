@@ -3,7 +3,7 @@ import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import toast from "react-hot-toast";
-import { Banknote, CreditCard, MapPin, Plus, ShoppingBag, Check, Trash2, Lock, Sparkles } from "lucide-react";
+import { Banknote, CreditCard, MapPin, Plus, ShoppingBag, Check, Trash2, Lock, Sparkles, Truck, AlertTriangle } from "lucide-react";
 import { Button, Img, QtyStepper, Modal, Empty, Skeleton, Toggle } from "@/components/ui";
 import AddressForm from "@/components/shop/AddressForm";
 import { useCart } from "@/context/CartContext";
@@ -14,6 +14,7 @@ import { loadRazorpay } from "@/lib/razorpay";
 import { addressText, cx, errorMessage, money } from "@/lib/format";
 import { APP_NAME } from "@/lib/config";
 import { pointsLabel } from "@/lib/loyalty";
+import { deliveryRules, distanceLabel } from "@/lib/delivery";
 
 function Step({ n, title, children, aside }) {
   return (
@@ -51,10 +52,12 @@ export default function Checkout() {
   const router = useRouter();
   const { user, ready } = useAuth();
   const { items, setQty, remove, clear, totals, loaded } = useCart();
-  const { loyalty } = useMeta();
+  const { loyalty, pricing } = useMeta();
+  const rules = pricing.delivery;
   const [addresses, setAddresses] = useState(null);
   const [addressId, setAddressId] = useState("");
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(null); // an address getting its map pin fixed
   const [method, setMethod] = useState("online");
   const [note, setNote] = useState("");
   const [quote, setQuote] = useState(null);
@@ -78,18 +81,20 @@ export default function Checkout() {
     if (!items.length) return setQuote(null);
     const t = setTimeout(() => {
       api
-        .post("/api/order/quote", { items: payload, usePoints: isCustomer && usePoints })
+        .post("/api/order/quote", { items: payload, usePoints: isCustomer && usePoints, addressId: isCustomer ? addressId || undefined : undefined })
         .then(({ data }) => setQuote({ ...data, error: null }))
         .catch((err) => setQuote({ error: errorMessage(err) }));
     }, 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cartKey, usePoints, isCustomer]);
+  }, [cartKey, usePoints, isCustomer, addressId, addresses]);
 
   const bill = quote && !quote.error
     ? quote
     : { subtotal: totals.subtotal, deliveryFee: totals.deliveryFee, tax: totals.tax, pointsRedeemed: 0, totalPrice: totals.total, pointsToEarn: totals.pointsToEarn };
   const points = quote?.points;
+  const delivery = quote?.delivery;
+  const undeliverable = delivery && (delivery.status === "too-far" || delivery.status === "no-pin");
   const spendPoints = isCustomer && usePoints && bill.pointsRedeemed > 0;
 
   const finish = (order) => {
@@ -100,7 +105,7 @@ export default function Checkout() {
   const payOnline = async () => {
     const ok = await loadRazorpay();
     if (!ok) throw new Error("Couldn't load the payment window. Check your connection");
-    const { data: rp } = await api.post("/api/payment/create-order", { items: payload, usePoints: spendPoints });
+    const { data: rp } = await api.post("/api/payment/create-order", { items: payload, addressId, usePoints: spendPoints });
     await new Promise((resolve, reject) => {
       const checkout = new window.Razorpay({
         key: rp.key,
@@ -191,6 +196,13 @@ export default function Checkout() {
                         <Choice key={a._id} selected={addressId === a._id} onClick={() => setAddressId(a._id)}>
                           <p className="flex items-center gap-2 text-sm font-semibold"><MapPin className="h-4 w-4 text-brass" /> {a.label}{a.isDefault && <span className="text-xs font-normal text-muted">· Default</span>}</p>
                           <p className="mt-2 pr-6 text-[13px] leading-relaxed text-muted">{addressText(a)}</p>
+                          {!a.location?.lat ? (
+                            <p className="mt-2 flex items-center gap-1.5 text-[12px] font-semibold text-warn"><AlertTriangle className="h-3.5 w-3.5" /> Needs a map pin</p>
+                          ) : a.distance?.km != null && (
+                            <p className={cx("mt-2 flex items-center gap-1.5 text-[12px] font-semibold", a.distance.km > rules.maxKm ? "text-danger" : "text-muted")}>
+                              <Truck className="h-3.5 w-3.5" /> {distanceLabel(a.distance)} away{a.distance.km > rules.maxKm && " · outside our delivery area"}
+                            </p>
+                          )}
                         </Choice>
                       ))}
                     </div>
@@ -259,7 +271,14 @@ export default function Checkout() {
             <dl className="space-y-2.5 border-t border-line px-6 py-5 text-sm">
               <div className="flex justify-between"><dt className="text-muted">Subtotal</dt><dd className="tabular-nums">{money(bill.subtotal)}</dd></div>
               {totals.savings > 0 && <div className="flex justify-between text-ok"><dt>You save</dt><dd className="tabular-nums">−{money(totals.savings)}</dd></div>}
-              <div className="flex justify-between"><dt className="text-muted">Delivery</dt><dd className="tabular-nums">{bill.deliveryFee ? money(bill.deliveryFee) : <span className="font-semibold text-ok">Free</span>}</dd></div>
+              <div className="flex justify-between">
+                <dt className="text-muted">Delivery{delivery?.km != null && ` · ${distanceLabel(delivery)}`}</dt>
+                <dd className="tabular-nums">
+                  {undeliverable ? <span className="text-danger">Not available</span>
+                    : delivery?.status === "no-address" && !bill.deliveryFee ? <span className="text-muted">Pick an address</span>
+                    : bill.deliveryFee ? money(bill.deliveryFee) : <span className="font-semibold text-ok">Free</span>}
+                </dd>
+              </div>
               {bill.tax > 0 && <div className="flex justify-between"><dt className="text-muted">Taxes</dt><dd className="tabular-nums">{money(bill.tax)}</dd></div>}
               {bill.pointsRedeemed > 0 && <div className="flex justify-between text-ok"><dt>Loyalty points</dt><dd className="tabular-nums">−{money(bill.pointsRedeemed)}</dd></div>}
               <div className="flex items-baseline justify-between border-t border-line pt-4">
@@ -269,7 +288,15 @@ export default function Checkout() {
             </dl>
             <div className="px-6 pb-6">
               {quote?.error && <p className="mb-3 rounded-xl bg-danger/10 px-4 py-3 text-[13px] text-danger">{quote.error}</p>}
-              <Button size="lg" className="w-full" loading={placing} disabled={!isCustomer || !addressId || !!quote?.error} onClick={placeOrder}>
+              {undeliverable && (
+                <div className="mb-3 rounded-xl bg-danger/10 px-4 py-3 text-[13px] text-danger">
+                  {delivery.message}.
+                  {delivery.status === "no-pin" && (
+                    <button type="button" className="ml-1 font-semibold underline" onClick={() => setEditing(addresses?.find((a) => a._id === addressId) || null)}>Add the pin</button>
+                  )}
+                </div>
+              )}
+              <Button size="lg" className="w-full" loading={placing} disabled={!isCustomer || !addressId || !!quote?.error || undeliverable} onClick={placeOrder}>
                 {method === "cod" ? "Place order" : <><Lock className="h-4 w-4" /> Pay {money(bill.totalPrice)}</>}
               </Button>
               {bill.pointsToEarn > 0 ? (
@@ -279,17 +306,40 @@ export default function Checkout() {
               ) : (
                 totals.toEarnPoints > 0 && (
                   <p className="mt-3 text-center text-xs text-muted">
-                    Add {money(totals.toEarnPoints)} more for free delivery and up to {loyalty.earnPercent.food}% back in points.
+                    Add {money(totals.toEarnPoints)} more for up to {loyalty.earnPercent.food}% back in points
+                    {delivery?.km > rules.freeWithinKm && totals.subtotal < rules.bigOrderFrom && totals.toEarnPoints === rules.bigOrderFrom - totals.subtotal
+                      ? ` and ${money(rules.bigOrderFarFee)} delivery`
+                      : ""}
+                    .
                   </p>
                 )
               )}
-              {totals.toFreeDelivery > 0 && totals.toFreeDelivery !== totals.toEarnPoints && (
-                <p className="mt-2 text-center text-xs text-muted">Add {money(totals.toFreeDelivery)} more for free delivery.</p>
+              {totals.toFreeDelivery > 0 && (
+                <p className="mt-2 text-center text-xs text-muted">Add {money(totals.toFreeDelivery)} more to skip the {money(rules.smallOrderFee)} small-order delivery fee.</p>
               )}
+              <details className="mt-4 text-xs text-muted">
+                <summary className="cursor-pointer text-center font-semibold hover:text-ink">How delivery is priced</summary>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  {deliveryRules(rules).map((r) => <li key={r}>{r}</li>)}
+                </ul>
+              </details>
             </div>
           </aside>
         </div>
       </div>
+
+      <Modal open={!!editing} onClose={() => setEditing(null)} title="Pin this address">
+        <div className="p-6">
+          {editing && (
+            <AddressForm
+              initial={editing}
+              submitLabel="Save pin"
+              onCancel={() => setEditing(null)}
+              onSaved={(a) => { setAddresses((list) => (list || []).map((x) => (x._id === a._id ? a : x))); setEditing(null); }}
+            />
+          )}
+        </div>
+      </Modal>
 
       <Modal open={adding} onClose={() => setAdding(false)} title="New address">
         <div className="p-6">

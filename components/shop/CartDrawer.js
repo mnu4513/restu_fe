@@ -11,7 +11,11 @@ export default function CartDrawer() {
   const { items, setQty, remove, totals, open, setOpen } = useCart();
   const { pricing } = useMeta();
   const router = useRouter();
-  const progress = Math.min(100, (totals.subtotal / pricing.freeDeliveryAbove) * 100);
+  const rules = pricing.delivery;
+  // Two steps: the small-order fee goes at smallOrderBelow, far delivery drops to a flat fee at bigOrderFrom.
+  const goal = totals.subtotal < rules.smallOrderBelow ? rules.smallOrderBelow : rules.bigOrderFrom;
+  const toGoal = Math.max(0, goal - totals.subtotal);
+  const progress = Math.min(100, (totals.subtotal / goal) * 100);
 
   return (
     <Drawer
@@ -37,7 +41,7 @@ export default function CartDrawer() {
             >
               Checkout
             </Button>
-            <p className="text-center text-xs text-muted">Delivery and taxes are worked out at checkout.</p>
+            <p className="text-center text-xs text-muted">Delivery is worked out from your address at checkout.</p>
           </div>
         )
       }
@@ -64,12 +68,16 @@ export default function CartDrawer() {
               <Truck className="h-4 w-4 text-brass" strokeWidth={1.7} />
               {totals.toFreeDelivery > 0 ? (
                 <span>
-                  You&apos;re <b>{money(totals.toFreeDelivery)}</b> away from free delivery
-                  {totals.toEarnPoints === totals.toFreeDelivery && " and loyalty points"}
+                  Add <b>{money(toGoal)}</b> for free delivery within {rules.freeWithinKm} km
+                </span>
+              ) : toGoal > 0 ? (
+                <span>
+                  <span className="font-semibold text-ok">Free within {rules.freeWithinKm} km.</span> Add <b>{money(toGoal)}</b> more for
+                  {totals.toEarnPoints === toGoal && " loyalty points and"} {money(rules.bigOrderFarFee)} delivery beyond {rules.freeWithinKm} km
                 </span>
               ) : (
                 <span className="font-semibold text-ok">
-                  Free delivery{totals.pointsToEarn > 0 && ` · earn ${pointsLabel(totals.pointsToEarn)}`}
+                  Free within {rules.freeWithinKm} km, {money(rules.bigOrderFarFee)} beyond{totals.pointsToEarn > 0 && ` · earn ${pointsLabel(totals.pointsToEarn)}`}
                 </span>
               )}
             </div>
