@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import { useRouter } from "next/router";
 import Head from "next/head";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { Package, MapPin, Bike, LayoutDashboard } from "lucide-react";
+import { Package, MapPin, Bike, LayoutDashboard, Sparkles, LogOut } from "lucide-react";
 import RequireRole from "@/components/layout/RequireRole";
 import { Button, Field } from "@/components/ui";
 import PasswordInput from "@/components/ui/PasswordInput";
@@ -14,11 +15,18 @@ import { APP_NAME } from "@/lib/config";
 const ROLE = { user: "Customer", admin: "Administrator", delivery: "Delivery rider" };
 
 function Profile() {
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, logout } = useAuth();
+  const router = useRouter();
+  const [points, setPoints] = useState(null);
   const [form, setForm] = useState({ name: "", number: "" });
   const [pw, setPw] = useState({ currentPassword: "", newPassword: "" });
   const [saving, setSaving] = useState(false);
   const [changing, setChanging] = useState(false);
+
+  useEffect(() => {
+    if (user.role !== "user") return;
+    api.get("/api/rewards").then(({ data }) => setPoints(data.balance)).catch(() => {});
+  }, [user.role]);
 
   useEffect(() => {
     setForm({ name: user.name || "", number: String(user.number || "") });
@@ -53,6 +61,7 @@ function Profile() {
 
   const shortcuts = [
     user.role === "user" && { href: "/orders", icon: Package, label: "Orders", text: "Track and reorder" },
+    user.role === "user" && { href: "/rewards", icon: Sparkles, label: "Rewards", text: points != null ? `${points} points to spend` : "Points and history" },
     user.role === "admin" && { href: "/admin", icon: LayoutDashboard, label: "Dashboard", text: "Run the restaurant" },
     user.role === "delivery" && { href: "/delivery", icon: Bike, label: "Rider app", text: "Today's deliveries" },
     { href: "/address", icon: MapPin, label: "Addresses", text: "Saved places" },
@@ -93,6 +102,19 @@ function Profile() {
           <Field label="New password" hint="At least 8 characters"><PasswordInput autoComplete="new-password" value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} required minLength={8} /></Field>
           <Button type="submit" variant="outline" loading={changing}>Change password</Button>
         </form>
+      </div>
+
+      <div className="mt-10 border-t border-line pt-8">
+        <Button
+          variant="danger-ghost"
+          className="-ml-5"
+          onClick={() => {
+            logout();
+            router.push("/");
+          }}
+        >
+          <LogOut className="h-4 w-4" /> Sign out
+        </Button>
       </div>
     </div>
   );

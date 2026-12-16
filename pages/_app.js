@@ -61,6 +61,7 @@ export default function App({ Component, pageProps }) {
                 </RiderAppGate>
                 <Toaster
                   position="bottom-center"
+                  containerStyle={{ bottom: "calc(16px + var(--bottom-ui, 0px))" }}
                   toastOptions={{
                     className: "!rounded-xl !bg-ink !text-bg !text-sm !font-medium !px-4 !py-3 !shadow-lift",
                     success: { iconTheme: { primary: "rgb(var(--brass))", secondary: "white" } },

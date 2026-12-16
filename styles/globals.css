@@ -41,6 +41,13 @@
   ::selection { background: rgb(var(--brass) / 0.25); }
   :focus-visible { outline: 2px solid rgb(var(--brass)); outline-offset: 2px; }
   input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; }
+
+  /* Room taken by the phone tab bar (components/layout/TabBar.js), which sets data-tabbar
+     on <html>. Used for the page spacer and to lift toasts above the bars. */
+  @media (max-width: 767px) {
+    html[data-tabbar="tabs"] { --bottom-ui: calc(65px + env(safe-area-inset-bottom)); }
+    html[data-tabbar="bag"] { --bottom-ui: calc(125px + env(safe-area-inset-bottom)); }
+  }
 }
 
 @layer components {

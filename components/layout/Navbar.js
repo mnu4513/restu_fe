@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { AnimatePresence, motion } from "framer-motion";
-import { ShoppingBag, User, Menu as MenuIcon, X, Package, MapPin, LogOut, LayoutDashboard, Bike, Settings, Sparkles } from "lucide-react";
+import { ShoppingBag, User, Package, MapPin, LogOut, LayoutDashboard, Bike, Settings, Sparkles } from "lucide-react";
 import Brand from "./Brand";
 import ThemeToggle from "./ThemeToggle";
 import { useAuth } from "@/context/AuthContext";
@@ -39,7 +39,7 @@ function AccountMenu({ light }) {
 
   if (!user) {
     return (
-      <Link href={`/login?next=${encodeURIComponent(router.asPath)}`} className={cx("hidden h-10 items-center rounded-full px-4 text-[13px] font-semibold tracking-wide transition sm:inline-flex", light ? "hover:bg-white/10" : "hover:bg-ink/5")}>
+      <Link href={`/login?next=${encodeURIComponent(router.asPath)}`} className={cx("hidden h-10 items-center rounded-full px-4 text-[13px] font-semibold tracking-wide transition md:inline-flex", light ? "hover:bg-white/10" : "hover:bg-ink/5")}>
         Sign in
       </Link>
     );
@@ -55,7 +55,8 @@ function AccountMenu({ light }) {
   ].filter(Boolean);
 
   return (
-    <div ref={ref} className="relative">
+    // On phones the Account tab in the bottom bar replaces this menu.
+    <div ref={ref} className="relative hidden md:block">
       <button
         onClick={() => setOpen((o) => !o)}
         aria-label="Account"
@@ -106,7 +107,6 @@ export default function Navbar() {
   const { user } = useAuth();
   const { pricing, loyalty } = useMeta();
   const [scrolled, setScrolled] = useState(false);
-  const [mobile, setMobile] = useState(false);
   const overHero = router.pathname === "/";
 
   useEffect(() => {
@@ -115,9 +115,8 @@ export default function Navbar() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
-  useEffect(() => setMobile(false), [router.asPath]);
 
-  const light = overHero && !scrolled && !mobile;
+  const light = overHero && !scrolled;
   const active = (href) => router.pathname === href || (href !== "/" && router.asPath.startsWith(href));
 
   return (
@@ -136,9 +135,6 @@ export default function Navbar() {
       >
         <div className="container-x grid h-[72px] grid-cols-[1fr_auto_1fr] items-center">
           <nav className="flex items-center gap-1">
-            <button className="-ml-2 flex h-10 w-10 items-center justify-center rounded-full md:hidden" aria-label="Menu" onClick={() => setMobile((m) => !m)}>
-              {mobile ? <X className="h-5 w-5" /> : <MenuIcon className="h-5 w-5" strokeWidth={1.6} />}
-            </button>
             {LINKS.map((l) => (
               <Link
                 key={l.href}
@@ -183,30 +179,6 @@ export default function Navbar() {
             )}
           </div>
         </div>
-
-        <AnimatePresence>
-          {mobile && (
-            <motion.nav
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              className="overflow-hidden border-t border-line bg-bg md:hidden"
-            >
-              <div className="container-x flex flex-col py-4">
-                {LINKS.map((l) => (
-                  <Link key={l.href} href={l.href} className="border-b border-line py-4 font-display text-2xl">
-                    {l.label}
-                  </Link>
-                ))}
-                {!user && (
-                  <Link href="/login" className="py-4 font-display text-2xl text-brass">
-                    Sign in
-                  </Link>
-                )}
-              </div>
-            </motion.nav>
-          )}
-        </AnimatePresence>
       </header>
     </>
   );

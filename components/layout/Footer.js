@@ -3,8 +3,20 @@ import Brand from "./Brand";
 import { APP_NAME } from "@/lib/config";
 import { SITE } from "@/lib/site";
 
-export default function Footer() {
+// compact: inside the Android app, where the tab bar already covers the links,
+// keep only the visiting details.
+export default function Footer({ compact = false }) {
   const contact = [SITE.address, SITE.phone, SITE.email].filter(Boolean);
+  if (compact) {
+    return (
+      <footer className="mt-16 border-t border-line">
+        <div className="container-x space-y-1 py-6 text-center text-xs text-muted">
+          {[SITE.hours, ...contact].filter(Boolean).map((c) => <p key={c}>{c}</p>)}
+          <p>© {new Date().getFullYear()} {APP_NAME}</p>
+        </div>
+      </footer>
+    );
+  }
   return (
     <footer className="mt-24 bg-[#16130f] text-[#e9e1d4]">
       <div className="container-x grid gap-12 py-16 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
