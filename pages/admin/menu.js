@@ -1,17 +1,19 @@
-import { useMemo, useState, useEffect } from "react";
+import { useCallback, useMemo, useState, useEffect } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import toast from "react-hot-toast";
-import { Plus, Search, Pencil, Trash2, UtensilsCrossed, ExternalLink } from "lucide-react";
+import { Plus, Search, Pencil, Trash2, UtensilsCrossed, ExternalLink, ScanBarcode, Printer, Barcode } from "lucide-react";
 import { AdminHeader } from "@/components/layout/AdminLayout";
 import MenuEditor from "@/components/admin/MenuEditor";
+import BarcodeScanner from "@/components/admin/BarcodeScanner";
 import { Button, Empty, Img, Modal, Skeleton, Toggle, VegMark } from "@/components/ui";
 import useFetch from "@/lib/useFetch";
 import api from "@/lib/api";
 import { useMeta, subCategoryLabel } from "@/context/MetaContext";
 import { cx, errorMessage, finalPrice, money } from "@/lib/format";
 import { APP_NAME } from "@/lib/config";
+import { normalizeBarcode } from "@/lib/barcode";
 
 export default function AdminMenu() {
   const router = useRouter();
@@ -23,6 +25,7 @@ export default function AdminMenu() {
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [scanning, setScanning] = useState(false);
 
   useEffect(() => {
     if (router.query.available === "0") setStock("out");
@@ -30,11 +33,12 @@ export default function AdminMenu() {
 
   const items = useMemo(() => {
     const term = q.trim().toLowerCase();
+    const code = /^\d{4,}$/.test(term) ? normalizeBarcode(term) : "";
     return (data || []).filter(
       (i) =>
         (category === "all" || i.category === category) &&
         (stock === "all" || (stock === "out" ? !i.isAvailable : i.isAvailable)) &&
-        (!term || i.name.toLowerCase().includes(term))
+        (!term || i.name.toLowerCase().includes(term) || (code && i.barcode?.includes(code)) || i.barcode?.includes(term))
     );
   }, [data, category, stock, q]);
 
@@ -50,6 +54,35 @@ export default function AdminMenu() {
     } catch (err) {
       replace(item);
       toast.error(errorMessage(err));
+    }
+  };
+
+  // A scanned code opens its item, or starts a new one (pre-filled when the product
+  // is in the Open Food Facts databases).
+  const closeScanner = useCallback(() => setScanning(false), []);
+  const onScan = async (code) => {
+    setScanning(false);
+    const known = (data || []).find((i) => i.barcode === code);
+    if (known) {
+      toast.success(known.name);
+      return setEditing(known);
+    }
+    const t = toast.loading(`Looking up ${code}…`);
+    try {
+      const { data: res } = await api.get(`/api/admin/barcode/${encodeURIComponent(code)}`);
+      if (res.item) {
+        toast.success(res.item.name, { id: t });
+        setEditing(res.item);
+      } else if (res.product) {
+        const p = res.product;
+        toast.success("New product. Check the details and set your price", { id: t, duration: 5000 });
+        setEditing({ category: "store", subCategory: p.subCategory, name: p.name, description: p.description, unit: p.unit, thumbnail: p.thumbnail, barcode: res.code });
+      } else {
+        toast(res.storeCode ? "No item has this store code yet" : "New barcode. Fill in the item's details", { id: t, icon: "📦", duration: 5000 });
+        setEditing({ category: "store", subCategory: "grocery", barcode: res.code });
+      }
+    } catch (err) {
+      toast.error(errorMessage(err), { id: t });
     }
   };
 
@@ -77,7 +110,13 @@ export default function AdminMenu() {
   return (
     <>
       <Head><title>{`Menu · ${APP_NAME} Admin`}</title></Head>
-      <AdminHeader eyebrow="Catalogue" title="Menu & Pantry" actions={<Button onClick={() => setEditing({})}><Plus className="h-4 w-4" /> New item</Button>}>
+      <AdminHeader eyebrow="Catalogue" title="Menu & Pantry" actions={
+          <>
+            <Button variant="brass" onClick={() => setScanning(true)}><ScanBarcode className="h-4 w-4" /> Scan</Button>
+            <Button variant="outline" href="/admin/labels"><Printer className="h-4 w-4" /> Labels</Button>
+            <Button onClick={() => setEditing({})}><Plus className="h-4 w-4" /> New item</Button>
+          </>
+        }>
         Changes go live on the storefront immediately.
       </AdminHeader>
 
@@ -94,7 +133,7 @@ export default function AdminMenu() {
         </div>
         <div className="relative lg:ml-auto lg:w-72">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search items" className="field h-11 pl-10 text-sm" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or barcode" className="field h-11 pl-10 text-sm" />
         </div>
       </div>
 
@@ -118,7 +157,10 @@ export default function AdminMenu() {
                     <p className="flex items-center gap-2 truncate text-sm font-semibold">
                       {i.category === "food" && <VegMark veg={i.isVeg !== false} />} <span className="truncate">{i.name}</span>
                     </p>
-                    <p className="truncate text-xs text-muted">{i.category === "food" ? "Kitchen" : `Pantry${i.unit ? ` · ${i.unit}` : ""}`}<span className="lg:hidden"> · {money(finalPrice(i))}</span></p>
+                    <p className="truncate text-xs text-muted">
+                      {i.category === "food" ? "Kitchen" : `Pantry${i.unit ? ` · ${i.unit}` : ""}`}<span className="lg:hidden"> · {money(finalPrice(i))}</span>
+                      {i.barcode && <span className="ml-1.5 inline-flex items-center gap-1 align-middle" title={`Barcode ${i.barcode}`}><Barcode className="h-3 w-3" /><span className="hidden tabular-nums sm:inline">{i.barcode}</span></span>}
+                    </p>
                   </div>
                 </div>
                 <span className="hidden text-[13px] text-muted lg:block">{subCategoryLabel(meta, i.category, i.subCategory)}</span>
@@ -147,6 +189,7 @@ export default function AdminMenu() {
           setEditing(null);
         }}
       />
+      <BarcodeScanner open={scanning} onClose={closeScanner} onScan={onScan} />
       <Modal open={!!deleting} onClose={() => setDeleting(null)} title="Delete this item?" size="sm">
         <div className="space-y-6 p-6">
           <p className="text-sm text-muted"><b className="text-ink">{deleting?.name}</b> will be removed from the storefront. Past orders keep their record of it. If you only want to hide it for now, mark it sold out instead.</p>

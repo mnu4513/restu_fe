@@ -31,7 +31,7 @@ function Sidebar({ onNavigate }) {
       </div>
       <nav className="flex-1 space-y-1 px-3">
         {NAV.map(({ href, label, icon: Icon }) => {
-          const active = href === "/admin" ? router.pathname === href : router.pathname.startsWith(href);
+          const active = href === "/admin" ? router.pathname === href : router.pathname.startsWith(href) || (href === "/admin/menu" && router.pathname === "/admin/labels");
           return (
             <Link
               key={href}
